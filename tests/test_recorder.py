@@ -106,7 +106,7 @@ def test_t5_bad_case_value_names_the_field_and_saves_nothing(db: Path, field: st
     assert rows(db, "cases") == []
 
 
-def test_t21_called_args_json_cannot_save_names_called_and_saves_nothing(db: Path) -> None:
+def test_t53_called_args_json_cannot_save_names_called_and_saves_nothing(db: Path) -> None:
     import datetime
 
     log = EvalLog(db=db, **GOOD)
@@ -116,3 +116,43 @@ def test_t21_called_args_json_cannot_save_names_called_and_saves_nothing(db: Pat
                  passed=True, reason="ok")
     log.close()
     assert rows(db, "cases") == []
+
+
+def test_t44_case_and_error_save_tokens_turns_seconds_and_null_when_left_out(db: Path) -> None:
+    log = EvalLog(db=db, **GOOD)
+    log.case("c01", "q", ["get_order"], [{"tool": "get_order", "args": {}}],
+             passed=True, reason="ok", tokens=2040, turns=2, seconds=3.4)
+    log.case("c02", "q", ["get_order"], [{"tool": "get_order", "args": {}}],
+             passed=True, reason="ok")
+    log.error("c03", "q", ["get_order"], reason="TimeoutError: no reply", seconds=1.2)   # was T45
+    log.close()
+    with_values, without, error = rows(db, "cases")
+    assert (with_values["tokens"], with_values["turns"], with_values["seconds"]) == (2040, 2, 3.4)
+    assert (without["tokens"], without["turns"], without["seconds"]) == (None, None, None)
+    assert (error["verdict"], error["seconds"]) == ("ERROR", 1.2)
+
+
+@pytest.mark.parametrize("field, bad", [
+    ("tokens", True),       # a bool is also a number in Python
+    ("turns", -1),
+    ("seconds", -0.5),
+    ("turns", 1.5),         # must be a whole number
+    ("tokens", 10.5),       # must be a whole number
+])
+def test_t46_bad_tokens_turns_seconds_names_the_value_and_saves_nothing(
+        db: Path, field: str, bad: object) -> None:
+    log = EvalLog(db=db, **GOOD)
+    with pytest.raises(ValueError, match=f"'{field}'"):
+        log.case("c01", "q", ["get_order"], [{"tool": "get_order", "args": {}}],
+                 passed=True, reason="ok", **{field: bad})
+    log.close()
+    assert rows(db, "cases") == []
+
+
+def test_t51_old_db_recorder_stops_and_writes_nothing(old_db: Path) -> None:
+    with pytest.raises(Exception, match="old evals.db, delete it"):
+        log = EvalLog(db=old_db, **GOOD)
+        log.case("c01", "q", ["get_order"], [{"tool": "get_order", "args": {}}],
+                 passed=True, reason="ok")
+    assert rows(old_db, "runs") == []
+    assert rows(old_db, "cases") == []

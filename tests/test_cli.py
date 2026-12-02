@@ -96,3 +96,46 @@ def test_t21_pyproject_requires_python_3_11() -> None:
     pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
     data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
     assert data["project"]["requires-python"] == ">=3.11"
+
+
+def test_t52_end_to_end_run_eval_then_command(db: Path, tmp_path: Path) -> None:
+    from agent_eval_dashboard import AgentResult, run_eval
+
+    async def my_agent(input, model):
+        return AgentResult(calls=[{"tool": "get_order", "args": {"order_id": "1003"}}],
+                           answer="It shipped.", tokens=2040, turns=2)
+
+    run_eval(experiment="exp-e2e", label="clear", agent=my_agent, models=["haiku"], repeats=1,
+             cases=[{"case_id": "c01", "input": "Where is order 1003?", "expected_tools": ["get_order"]},
+                    {"case_id": "c02", "input": "Hi there", "expected_tools": []}],
+             tools=[{"name": "get_order", "description": "Look up one order."}],
+             harness="fake", db=str(db))
+    out = tmp_path / "report.html"
+    assert cli.main([str(db), "--experiment", "exp-e2e", "-o", str(out)]) == 0
+    page = out.read_text(encoding="utf-8")
+    for text in ("c01", "c02", "haiku · clear", "2.0k tok"):
+        assert text in page
+
+
+def test_t61_old_db_command_exits_1_with_message_no_traceback(old_db: Path, tmp_path: Path, capsys) -> None:
+    import sqlite3
+
+    import pytest
+
+    conn = sqlite3.connect(old_db)
+    conn.executescript("""
+        INSERT INTO runs VALUES ('r1', '2026-01-01T00:00:00Z', 'exp-a', 'haiku', 'sdk', 'clear', NULL, '[]');
+        INSERT INTO cases VALUES ('r1', 'c01', 'q', '["get_order"]', '[]', 'FAIL', 'missing', NULL, NULL);
+    """)
+    conn.commit()
+    conn.close()
+
+    with pytest.raises(Exception, match="old evals.db, delete it"):
+        load_runs(old_db)
+
+    out = tmp_path / "report.html"
+    assert cli.main([str(old_db), "-o", str(out)]) == 1   # returns, does not raise: no traceback
+    err = capsys.readouterr().err
+    assert "old evals.db, delete it" in err
+    assert "Traceback" not in err
+    assert not out.exists()

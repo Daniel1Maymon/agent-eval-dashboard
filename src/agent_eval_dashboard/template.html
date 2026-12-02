@@ -56,8 +56,11 @@ details summary{cursor:pointer;color:var(--blue);font-size:13px}
 const R = /*__REPORT_DATA__*/null;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money = n => n == null ? "not recorded" : "$" + n.toFixed(4);
+const tok = n => n == null ? "not recorded" : Math.round(n).toLocaleString("en-US");
+const secs = n => n == null ? "not recorded" : n.toFixed(1) + " s";
+const dash = v => v == null ? "—" : esc(v);
 const want = t => t.length ? t.join(", ") : "no tool";
-const call = c => `<code>${esc(c.tool)}(${esc(Object.entries(c.args || {}).map(([k, v]) => k + "=" + JSON.stringify(v)).join(", "))})</code>`;
+const call = c => `<code>${esc(c.tool)}(${esc(typeof c.args === "string" ? c.args : Object.entries(c.args || {}).map(([k, v]) => k + "=" + JSON.stringify(v)).join(", "))})</code>`;
 const CLS = {PASS: "p", STABLE: "p", FAIL: "f", "ALWAYS FAILS": "f", FLAKY: "k", ERROR: "e", "": "e"};
 const MANY_EXP = new Set(R.setups.map(s => s.experiment)).size > 1;
 let openCase = null;   // index of the open row in R.cases (a row is experiment + case id)
@@ -68,6 +71,8 @@ function cards() {
     <div class="l">${esc(s.name)} · ${s.runs} ${s.runs === 1 ? "run" : "runs"}</div>
     <div>Cost per run: <b>${money(s.cost_per_run)}</b></div>
     ${s.cost_total == null ? "" : `<div class="small">total ${money(s.cost_total)}</div>`}
+    <div>Tokens / run: <b>${tok(s.tokens_per_run)}</b></div>
+    <div>Avg time / case: <b>${secs(s.avg_seconds)}</b></div>
   </div>`).join("");
 }
 
@@ -88,6 +93,9 @@ function panel(c) {
     <td>${r.called.length ? r.called.map(call).join("<br>") : "<b>No tool</b>"}</td>
     <td><span class="tag ${CLS[r.verdict]}">${r.verdict}</span> ${esc(r.reason)}</td>
     <td>${r.cost_usd == null ? "—" : money(r.cost_usd)}</td>
+    <td>${dash(r.tokens)}</td>
+    <td>${dash(r.turns)}</td>
+    <td>${r.seconds == null ? "—" : secs(r.seconds)}</td>
     <td>${r.answer ? `<details><summary>show answer</summary><div class="bubble">${esc(r.answer)}</div></details>` : ""}</td>
   </tr>`).join("")).join("");
   return `<div class="story">
@@ -95,7 +103,7 @@ function panel(c) {
     <div class="step"><div class="k">2. Tools given</div><div>${given}</div></div>
     <div class="step"><div class="k">3. Expected</div><div>${expected}</div></div>
     <div class="step"><div class="k">4. Every run</div><div class="scroll"><table>
-      <thead><tr><th>Setup</th><th>Run</th><th>Tools called</th><th>Result</th><th>Cost</th><th></th></tr></thead>
+      <thead><tr><th>Setup</th><th>Run</th><th>Tools called</th><th>Result</th><th>Cost</th><th>Tokens</th><th>Turns</th><th>Time</th><th></th></tr></thead>
       <tbody>${rows}</tbody></table></div></div>
   </div>`;
 }
@@ -103,7 +111,7 @@ function panel(c) {
 function draw() {
   const rows = R.cases.map((c, n) => {
     const warn = c.input_changed ? `<div class="warn">Warning: this case had a different input in another run</div>` : "";
-    const cells = c.cells.map(cell => `<td><div class="cell ${CLS[cell.word]}"><span class="tag">${cell.word || "—"}</span>${cell.judged > 1 ? `<div class="rate">${cell.passed}/${cell.judged}</div>` : ""}${cell.errors && cell.judged ? `<div class="small">+${cell.errors} ${cell.errors === 1 ? "error" : "errors"}</div>` : ""}</div></td>`).join("");
+    const cells = c.cells.map(cell => `<td><div class="cell ${CLS[cell.word]}"><span class="tag">${cell.word || "—"}</span>${cell.judged > 1 ? `<div class="rate">${cell.passed}/${cell.judged}</div>` : ""}${cell.stats ? `<div class="small">${esc(cell.stats)}</div>` : ""}${cell.errors && cell.judged ? `<div class="small">+${cell.errors} ${cell.errors === 1 ? "error" : "errors"}</div>` : ""}</div></td>`).join("");
     const open = openCase === String(n);
     const row = `<tr class="fq${open ? " on" : ""}" data-case="${n}" tabindex="0" role="button">
       <td class="q"><div class="id">${MANY_EXP ? esc(c.experiment) + " · " : ""}${esc(c.case_id)} · expects ${esc(want(c.expected_tools))}</div>${esc(c.input)}${warn}</td>${cells}</tr>`;

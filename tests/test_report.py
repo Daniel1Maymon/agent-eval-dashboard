@@ -167,3 +167,76 @@ def test_t20_not_a_sqlite_file_is_no_runs_found(tmp_path: Path) -> None:
     garbage.write_bytes(b"this is not sqlite\x00\xff" * 200)
     with pytest.raises(NoRunsFound, match="not an eval database"):
         load_runs(garbage)
+
+
+# Tokens, turns, time on the page.
+# Assumed names (spec gives the text, not the keys):
+#   cell["stats"]            -> the averages line, e.g. "2.0k tok · 1.5 turns · 3.5 s" ("" or None = no line)
+#   result["tokens"|"turns"|"seconds"] -> one run's own values in the case panel
+#   setup["tokens_per_run"], setup["avg_seconds"] -> the 2 score cards (None = "not recorded")
+# Formats: seconds always 1 decimal; tokens = the average rounded to an int,
+#   "850 tok" under 1,000, else one decimal in thousands ("2.0k tok").
+
+
+@pytest.mark.parametrize("runs, line", [
+    pytest.param([{"tokens": 1500, "turns": 1, "seconds": 3}, {"tokens": 2500, "turns": 2, "seconds": 4}],
+                 "2.0k tok · 1.5 turns · 3.5 s", id="T47"),
+    pytest.param([{"tokens": 850}], "850 tok", id="T57-850"),
+    pytest.param([{"tokens": 2040}], "2.0k tok", id="T57-2040"),
+    pytest.param([{"tokens": 999}, {"tokens": 1000}, {"tokens": 1000}], "1.0k tok", id="T57-999.7"),
+    pytest.param([{"seconds": 3.5}], "3.5 s", id="T58-only-seconds"),
+    pytest.param([None], None, id="T58-no-values"),
+])
+def test_t47_cell_stats_line(db: Path, add_run, runs: list[dict | None], line: str | None) -> None:
+    for stats in runs:
+        add_run({"c01": "PASS"}, stats={"c01": stats} if stats else None)
+    (cell,) = report(db)["cases"][0]["cells"]
+    if line is None:   # no values: no line
+        assert "stats" in cell and cell["stats"] in ("", None)
+    else:
+        assert cell["stats"] == line
+
+
+def test_t48_panel_rows_show_each_runs_own_values(db: Path, add_run) -> None:
+    add_run({"c01": "PASS"}, stats={"c01": {"tokens": 1500, "turns": 1, "seconds": 3}})
+    add_run({"c01": "PASS"}, stats={"c01": {"tokens": 2500, "turns": 2, "seconds": 4}})
+    (cell,) = report(db)["cases"][0]["cells"]
+    assert [(r["tokens"], r["turns"], r["seconds"]) for r in cell["results"]] == [
+        (1500, 1, 3), (2500, 2, 4)]
+
+
+def test_t49_score_cards_tokens_per_run_and_avg_time(db: Path, add_run) -> None:
+    add_run({"c01": "PASS", "c02": "PASS"},
+            stats={"c01": {"tokens": 1000, "seconds": 2}, "c02": {"tokens": 2000, "seconds": 4}})
+    add_run({"c01": "PASS", "c02": "FAIL"},
+            stats={"c01": {"tokens": 1000, "seconds": 3}, "c02": {"tokens": 4000, "seconds": 3}})
+    (setup,) = report(db)["setups"]
+    assert setup["tokens_per_run"] == pytest.approx(4000)   # (3000 + 5000) / 2 runs
+    assert setup["avg_seconds"] == pytest.approx(3.0)       # (2 + 4 + 3 + 3) / 4 cases
+
+
+def test_t50_no_tokens_no_seconds_cards_are_not_recorded(db: Path, add_run) -> None:
+    add_run({"c01": "PASS"})
+    (setup,) = report(db)["setups"]
+    assert setup["tokens_per_run"] is None
+    assert setup["avg_seconds"] is None
+
+
+def test_t59_error_rows_left_out_of_averages(db: Path, add_run) -> None:
+    add_run({"c01": "PASS"}, stats={"c01": {"tokens": 2000, "seconds": 3}})
+    add_run({"c01": "ERROR"}, stats={"c01": {"seconds": 10}})
+    r = report(db)
+    (cell,) = r["cases"][0]["cells"]
+    assert cell["stats"] == "2.0k tok · 3.0 s"
+    (setup,) = r["setups"]
+    assert setup["avg_seconds"] == pytest.approx(3.0)
+    assert setup["tokens_per_run"] == pytest.approx(2000)
+
+
+def test_t60_tokens_per_run_divides_by_runs_that_recorded_tokens(db: Path, add_run) -> None:
+    add_run({"c01": "PASS", "c02": "PASS"}, stats={"c01": {"tokens": 1000}, "c02": {"tokens": 500}})
+    add_run({"c01": "PASS", "c02": "PASS"}, stats={"c01": {"tokens": 2000}, "c02": {"tokens": 500}})
+    add_run({"c01": "PASS", "c02": "PASS"})   # no tokens
+    (setup,) = report(db)["setups"]
+    assert setup["runs"] == 3
+    assert setup["tokens_per_run"] == pytest.approx(2000)   # (1500 + 2500) / 2, not / 3

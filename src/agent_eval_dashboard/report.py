@@ -7,6 +7,8 @@ import sqlite3
 from importlib import resources
 from pathlib import Path
 
+from agent_eval_dashboard.recorder import OldDatabase, is_old_db
+
 
 class NoRunsFound(Exception):
     """The file or the experiment has no runs."""
@@ -18,6 +20,7 @@ def load_runs(db_path: str | Path, experiment: str | None = None) -> list[dict]:
     Raises:
         NoRunsFound: the file is missing, is not an eval database, has no tables,
             or has no matching runs.
+        OldDatabase: the file was made before tokens, turns and seconds.
     """
     path = Path(db_path)
     where = f"for {experiment}" if experiment else f"in {path.name}"
@@ -26,6 +29,8 @@ def load_runs(db_path: str | Path, experiment: str | None = None) -> list[dict]:
     conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
+        if is_old_db(conn):
+            raise OldDatabase(f"old evals.db, delete it ({path})")
         sql = "SELECT * FROM runs" + (" WHERE experiment = ?" if experiment else "") + " ORDER BY rowid"
         runs = [dict(r) for r in conn.execute(sql, (experiment,) if experiment else ())]
         for run in runs:
@@ -64,6 +69,31 @@ def cell_word(verdicts: list[str]) -> str:
     return "FLAKY"
 
 
+def _average(rows: list[dict], key: str) -> float | None:
+    """The average of one value over the rows that recorded it, or None."""
+    values = [r[key] for r in rows if r[key] is not None]
+    return sum(values) / len(values) if values else None
+
+
+def cell_stats(judged: list[dict]) -> str:
+    """The averages line under a cell word, for example "2.0k tok · 1.5 turns · 3.5 s".
+
+    Only the parts that were recorded show. ERROR rows must already be left out.
+    """
+    parts = []
+    tokens = _average(judged, "tokens")
+    if tokens is not None:
+        n = round(tokens)
+        parts.append(f"{n} tok" if n < 1000 else f"{n / 1000:.1f}k tok")
+    turns = _average(judged, "turns")
+    if turns is not None:
+        parts.append(f"{turns:.1f} turns")
+    seconds = _average(judged, "seconds")
+    if seconds is not None:
+        parts.append(f"{seconds:.1f} s")
+    return " · ".join(parts)
+
+
 def build_report(runs: list[dict], title: str) -> dict:
     """Group runs by setup (experiment + model + label) and work out everything the page shows.
 
@@ -91,14 +121,16 @@ def build_report(runs: list[dict], title: str) -> dict:
         for (setup_experiment, _, _), setup_runs in groups.items():
             results = [
                 {"run_no": n, "verdict": c["verdict"], "reason": c["reason"], "called": c["called"],
-                 "answer": c["answer"], "cost_usd": c["cost_usd"]}
+                 "answer": c["answer"], "cost_usd": c["cost_usd"],
+                 "tokens": c["tokens"], "turns": c["turns"], "seconds": c["seconds"]}
                 for n, run in enumerate(setup_runs, start=1)
                 for c in run["cases"] if c["case_id"] == case_id
             ] if setup_experiment == experiment else []
             verdicts = [r["verdict"] for r in results]
             cells.append({"word": cell_word(verdicts), "passed": verdicts.count("PASS"),
                           "judged": len([v for v in verdicts if v != "ERROR"]),
-                          "errors": verdicts.count("ERROR"), "results": results})
+                          "errors": verdicts.count("ERROR"), "results": results,
+                          "stats": cell_stats([r for r in results if r["verdict"] != "ERROR"])})
         cases.append({"experiment": experiment, "case_id": case_id, "input": entry["latest"]["input"],
                       "expected_tools": entry["latest"]["expected_tools"],
                       "input_changed": len(entry["inputs"]) > 1, "cells": cells})
@@ -109,15 +141,19 @@ def build_report(runs: list[dict], title: str) -> dict:
 
 
 def _setup(experiment: str, model: str, label: str, setup_runs: list[dict], show_experiment: bool) -> dict:
-    """One column: its name, pass rate and cost.
+    """One column: its name, pass rate, cost, tokens and time.
 
     Cost per run = the sum of recorded costs / the number of runs that recorded a cost.
+    Tokens per run works the same way. Both tokens and time leave out ERROR rows.
     """
     all_cases = [c for run in setup_runs for c in run["cases"]]
     judged = [c for c in all_cases if c["verdict"] != "ERROR"]
     costs = [c["cost_usd"] for c in all_cases if c["cost_usd"] is not None]
     total = sum(costs) if costs else None
     costed_runs = sum(any(c["cost_usd"] is not None for c in run["cases"]) for run in setup_runs)
+    tokens = [c["tokens"] for c in judged if c["tokens"] is not None]
+    token_runs = sum(any(c["tokens"] is not None and c["verdict"] != "ERROR" for c in run["cases"])
+                     for run in setup_runs)
     latest = setup_runs[-1]
     name = f"{model} · {label}"
     return {
@@ -127,6 +163,8 @@ def _setup(experiment: str, model: str, label: str, setup_runs: list[dict], show
         "runs": len(setup_runs),
         "passed": sum(c["verdict"] == "PASS" for c in judged), "judged": len(judged),
         "cost_total": total, "cost_per_run": None if total is None else total / costed_runs,
+        "tokens_per_run": sum(tokens) / token_runs if tokens else None,
+        "avg_seconds": _average(judged, "seconds"),
         "system_prompt": latest["system_prompt"], "tools": latest["tools"],
     }
 

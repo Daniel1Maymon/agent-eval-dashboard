@@ -25,12 +25,12 @@ def main(argv: list[str] | None = None) -> int:
     """The command starts here.
 
     Returns:
-        0 when the page was written, 1 when there are no runs to show.
+        0 when the page was written, 1 when there are no runs to show or the file is too old.
     """
     args = parse_args(argv)
     try:
         runs = report.load_runs(args.db, args.experiment)
-    except report.NoRunsFound as e:
+    except (report.NoRunsFound, report.OldDatabase) as e:
         print(f"agent-eval-dashboard: {e}", file=sys.stderr)
         return 1
     page = report.render_html(report.build_report(runs, title=args.experiment or "All experiments"))

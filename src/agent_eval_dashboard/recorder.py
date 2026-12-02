@@ -29,9 +29,25 @@ CREATE TABLE IF NOT EXISTS cases (
     verdict        TEXT NOT NULL CHECK (verdict IN ('PASS', 'FAIL', 'ERROR')),
     reason         TEXT NOT NULL,
     answer         TEXT,
-    cost_usd       REAL
+    cost_usd       REAL,
+    tokens         INTEGER,
+    turns          INTEGER,
+    seconds        REAL
 );
 """
+
+CASE_COLUMNS = ("run_id, case_id, input, expected_tools, called, verdict, reason, "
+                "answer, cost_usd, tokens, turns, seconds")
+
+
+class OldDatabase(Exception):
+    """The file was made before tokens, turns and seconds. There is no migration."""
+
+
+def is_old_db(conn: sqlite3.Connection) -> bool:
+    """True when the cases table exists but has no tokens, turns or seconds columns."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(cases)")}
+    return bool(columns) and not {"tokens", "turns", "seconds"} <= columns
 
 
 class EvalLog:
@@ -50,8 +66,12 @@ class EvalLog:
         self.run_id = now.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
         self._conn = sqlite3.connect(db)
         self._conn.executescript(SCHEMA)
+        if is_old_db(self._conn):
+            self._conn.close()
+            raise OldDatabase(f"old evals.db, delete it ({db})")
         self._conn.execute(
-            "INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO runs (run_id, created_at, experiment, model, harness, label, system_prompt, tools)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (self.run_id, now.strftime("%Y-%m-%dT%H:%M:%SZ"), experiment, model,
              harness, label, system_prompt, json.dumps(clean_tools)),
         )
@@ -59,7 +79,8 @@ class EvalLog:
 
     def case(self, case_id: str, input_text: str, expected_tools: list[str], called: list[dict],
              *, passed: bool, reason: str, answer: str | None = None,
-             cost_usd: float | None = None) -> None:
+             cost_usd: float | None = None, tokens: int | None = None, turns: int | None = None,
+             seconds: float | None = None) -> None:
         """Save one judged case. You decide passed; the recorder only stores it."""
         if not isinstance(passed, bool):
             raise ValueError(f"'passed' must be True or False, got {passed!r}")
@@ -75,27 +96,41 @@ class EvalLog:
             raise ValueError(f"'answer' must be text or None, got {answer!r}")
         if cost_usd is not None and (isinstance(cost_usd, bool) or not isinstance(cost_usd, int | float)):
             raise ValueError(f"'cost_usd' must be a number or None, got {cost_usd!r}")
+        _need_count("tokens", tokens)
+        _need_count("turns", turns)
         self._save(case_id, input_text, expected_tools, called,
-                   "PASS" if passed else "FAIL", reason, answer, cost_usd)
+                   "PASS" if passed else "FAIL", reason, answer, cost_usd, tokens, turns, seconds)
 
-    def error(self, case_id: str, input_text: str, expected_tools: list[str], *, reason: str) -> None:
+    def error(self, case_id: str, input_text: str, expected_tools: list[str], *, reason: str,
+              seconds: float | None = None) -> None:
         """Save a case that crashed. It is left out of the pass rate."""
-        self._save(case_id, input_text, expected_tools, [], "ERROR", reason, None, None)
+        self._save(case_id, input_text, expected_tools, [], "ERROR", reason, None, None, None, None, seconds)
+
+    def discard(self) -> None:
+        """Delete this run and its cases. run_eval uses it when a bug in the developer's code stops a run."""
+        self._conn.execute("DELETE FROM cases WHERE run_id = ?", (self.run_id,))
+        self._conn.execute("DELETE FROM runs WHERE run_id = ?", (self.run_id,))
+        self._conn.commit()
 
     def close(self) -> None:
         self._conn.close()
 
     def _save(self, case_id: str, input_text: str, expected_tools: list[str], called: list[dict],
-              verdict: str, reason: str, answer: str | None, cost_usd: float | None) -> None:
+              verdict: str, reason: str, answer: str | None, cost_usd: float | None,
+              tokens: int | None, turns: int | None, seconds: float | None) -> None:
+        if seconds is not None and (isinstance(seconds, bool) or not isinstance(seconds, int | float)
+                                    or seconds < 0):
+            raise ValueError(f"'seconds' must be a number of 0 or more, or None, got {seconds!r}")
         _need_text("case_id", case_id)
         _need_text("input_text", input_text)
         _need_text("reason", reason)
         if not isinstance(expected_tools, list) or not all(isinstance(t, str) and t for t in expected_tools):
             raise ValueError(f"'expected_tools' must be a list of tool names, got {expected_tools!r}")
         self._conn.execute(
-            "INSERT INTO cases VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT INTO cases ({CASE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (self.run_id, case_id, input_text, json.dumps(expected_tools),
-             json.dumps(called, ensure_ascii=False), verdict, reason, answer, cost_usd),
+             json.dumps(called, ensure_ascii=False), verdict, reason, answer, cost_usd,
+             tokens, turns, seconds),
         )
         self._conn.commit()
 
@@ -103,6 +138,12 @@ class EvalLog:
 def _need_text(name: str, value: Any) -> None:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"'{name}' is required and must be non-empty text, got {value!r}")
+
+
+def _need_count(name: str, value: Any) -> None:
+    """tokens and turns: a whole number of 0 or more, or None. A bool is not a number here."""
+    if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
+        raise ValueError(f"'{name}' must be a whole number of 0 or more, or None, got {value!r}")
 
 
 def _clean_tools(tools: Any) -> list[dict]:
