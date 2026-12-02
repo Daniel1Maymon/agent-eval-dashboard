@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent eval report</title>
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#fff,#0e1116);--ink:light-dark(#111418,#e9edf2);--mute:light-dark(#5b636d,#9aa4af);
+ --line:light-dark(#e3e6ea,#262c34);--panel:light-dark(#f6f7f9,#161b22);
+ --pass:light-dark(#00874c,#2fc47f);--passbg:light-dark(#e3f5ec,#10291d);
+ --fail:light-dark(#d4211b,#ff5a52);--failbg:light-dark(#fde6e5,#341614);
+ --flaky:light-dark(#9a5b00,#ffb84d);--flakybg:light-dark(#fff1d6,#33270f);
+ --errbg:light-dark(#eceef1,#20262e);--blue:light-dark(#0a5cff,#5b93ff)}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0}
+main{max-width:1340px;margin:0 auto;padding:32px max(4vw,16px)}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0 0 20px;font-weight:800}
+.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:12px;margin-bottom:18px}
+.score{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.score .n{font-size:30px;font-weight:800;line-height:1}
+.l,.small,.id,.harness{color:var(--mute);font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--mute);margin:0 0 12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mute);padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.fq{cursor:pointer}
+tr.fq:hover,tr.fq.on{background:color-mix(in srgb,var(--blue) 8%,transparent)}
+tr.openrow>td{padding:0 0 10px}
+tr.mstart>td{border-top:2px solid var(--line)}
+.q{font-weight:600;min-width:200px}
+.warn{color:var(--flaky);font-size:13px;font-weight:600;margin-top:4px}
+.cell{border-radius:8px;padding:8px 10px;min-width:130px}
+.cell.p{background:var(--passbg)}.cell.f{background:var(--failbg)}
+.cell.k{background:var(--flakybg)}.cell.e{background:var(--errbg)}
+.tag{font-weight:800;font-size:12px;letter-spacing:.02em}
+.p .tag,.tag.p{color:var(--pass)}.f .tag,.tag.f{color:var(--fail)}
+.k .tag,.tag.k{color:var(--flaky)}.e .tag,.tag.e{color:var(--mute)}
+.rate{font-size:20px;font-weight:800}
+.story{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:4px 0;background:var(--bg)}
+.step{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.step:first-child{border-top:0}
+.step .k{font-size:13px;font-weight:600;color:var(--mute)}
+.bubble{white-space:pre-wrap}
+code{font:13px ui-monospace,Menlo,monospace;background:var(--panel);padding:2px 6px;border-radius:5px;overflow-wrap:anywhere}
+h4{margin:8px 0 4px;font-size:14px}
+ul{margin:4px 0;padding-left:18px}
+details summary{cursor:pointer;color:var(--blue);font-size:13px}
+@media(max-width:700px){.step{grid-template-columns:minmax(0,1fr);gap:4px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const R = /*__REPORT_DATA__*/null;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = n => n == null ? "not recorded" : "$" + n.toFixed(4);
+const want = t => t.length ? t.join(", ") : "no tool";
+const call = c => `<code>${esc(c.tool)}(${esc(Object.entries(c.args || {}).map(([k, v]) => k + "=" + JSON.stringify(v)).join(", "))})</code>`;
+const CLS = {PASS: "p", STABLE: "p", FAIL: "f", "ALWAYS FAILS": "f", FLAKY: "k", ERROR: "e", "": "e"};
+const MANY_EXP = new Set(R.setups.map(s => s.experiment)).size > 1;
+let openCase = null;   // index of the open row in R.cases (a row is experiment + case id)
+
+function cards() {
+  return R.setups.map(s => `<div class="score">
+    <div class="n">${s.passed} / ${s.judged}</div>
+    <div class="l">${esc(s.name)} · ${s.runs} ${s.runs === 1 ? "run" : "runs"}</div>
+    <div>Cost per run: <b>${money(s.cost_per_run)}</b></div>
+    ${s.cost_total == null ? "" : `<div class="small">total ${money(s.cost_total)}</div>`}
+  </div>`).join("");
+}
+
+function toolsBlock(s) {
+  const prompt = s.system_prompt ? `<div class="small">System prompt</div><div class="bubble">${esc(s.system_prompt)}</div>` : "";
+  const tools = s.tools.map(t => `<li><code>${esc(t.name)}</code>${t.shown_name !== t.name ? ` shown as <code>${esc(t.shown_name)}</code>` : ""}: ${esc(t.description)}</li>`).join("");
+  return `${prompt}<ul>${tools}</ul>`;
+}
+
+function panel(c) {
+  const mine = R.setups.map((s, i) => [s, i]).filter(([s]) => s.experiment === c.experiment);
+  const given = R.same_inputs ? toolsBlock(R.setups[0])
+    : mine.map(([s]) => `<h4>${esc(s.name)}</h4>${toolsBlock(s)}`).join("");
+  const expected = c.expected_tools.length ? c.expected_tools.map(t => `<code>${esc(t)}</code>`).join(" + ") : "<b>No tool</b>";
+  const rows = mine.map(([s, i]) => c.cells[i].results.map((r, j) => `<tr${j === 0 ? ' class="mstart"' : ""}>
+    <td>${j === 0 ? `<b>${esc(s.name)}</b>` : ""}</td>
+    <td>Run ${r.run_no}</td>
+    <td>${r.called.length ? r.called.map(call).join("<br>") : "<b>No tool</b>"}</td>
+    <td><span class="tag ${CLS[r.verdict]}">${r.verdict}</span> ${esc(r.reason)}</td>
+    <td>${r.cost_usd == null ? "—" : money(r.cost_usd)}</td>
+    <td>${r.answer ? `<details><summary>show answer</summary><div class="bubble">${esc(r.answer)}</div></details>` : ""}</td>
+  </tr>`).join("")).join("");
+  return `<div class="story">
+    <div class="step"><div class="k">1. Input</div><div class="bubble">${esc(c.input)}</div></div>
+    <div class="step"><div class="k">2. Tools given</div><div>${given}</div></div>
+    <div class="step"><div class="k">3. Expected</div><div>${expected}</div></div>
+    <div class="step"><div class="k">4. Every run</div><div class="scroll"><table>
+      <thead><tr><th>Setup</th><th>Run</th><th>Tools called</th><th>Result</th><th>Cost</th><th></th></tr></thead>
+      <tbody>${rows}</tbody></table></div></div>
+  </div>`;
+}
+
+function draw() {
+  const rows = R.cases.map((c, n) => {
+    const warn = c.input_changed ? `<div class="warn">Warning: this case had a different input in another run</div>` : "";
+    const cells = c.cells.map(cell => `<td><div class="cell ${CLS[cell.word]}"><span class="tag">${cell.word || "—"}</span>${cell.judged > 1 ? `<div class="rate">${cell.passed}/${cell.judged}</div>` : ""}${cell.errors && cell.judged ? `<div class="small">+${cell.errors} ${cell.errors === 1 ? "error" : "errors"}</div>` : ""}</div></td>`).join("");
+    const open = openCase === String(n);
+    const row = `<tr class="fq${open ? " on" : ""}" data-case="${n}" tabindex="0" role="button">
+      <td class="q"><div class="id">${MANY_EXP ? esc(c.experiment) + " · " : ""}${esc(c.case_id)} · expects ${esc(want(c.expected_tools))}</div>${esc(c.input)}${warn}</td>${cells}</tr>`;
+    return open ? row + `<tr class="openrow"><td colspan="${R.setups.length + 1}">${panel(c)}</td></tr>` : row;
+  }).join("");
+  document.getElementById("app").innerHTML = `
+    <h1>${esc(R.title)}</h1>
+    <div class="scores">${cards()}</div>
+    <div class="legend">
+      <span><span class="tag p">STABLE</span> all runs pass</span>
+      <span><span class="tag k">FLAKY</span> some runs pass</span>
+      <span><span class="tag f">ALWAYS FAILS</span> no run passes</span>
+      <span><span class="tag e">ERROR</span> crashed, not counted</span>
+      <span>Click a row to see the details.</span>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Case</th>${R.setups.map(s => `<th>${esc(s.name)}<div class="harness">${esc(s.harness)}</div></th>`).join("")}</tr></thead>
+      <tbody>${rows}</tbody></table></div>`;
+}
+
+function toggle(e) {
+  if (e.target.closest(".openrow")) return;      // clicks inside the panel do nothing
+  const row = e.target.closest("tr.fq");
+  if (!row) return;
+  openCase = openCase === row.dataset.case ? null : row.dataset.case;
+  draw();
+}
+document.addEventListener("click", toggle);
+document.addEventListener("keydown", e => { if (e.key === "Enter") toggle(e); });
+draw();
+</script>
+</body>
+</html>

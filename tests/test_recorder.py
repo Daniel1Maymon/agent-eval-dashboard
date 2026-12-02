@@ -1,0 +1,118 @@
+"""Tests for the recorder (EvalLog)."""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from agent_eval_dashboard import EvalLog
+
+GOOD = dict(experiment="exp03", model="haiku", harness="sdk", label="vague tools",
+            tools=[{"name": "get_order", "shown_name": "lookup", "description": "Gets information."},
+                   {"name": "search_help", "description": "Search help."}])
+
+
+def rows(db: Path, table: str) -> list[dict]:
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    found = [dict(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY rowid")]
+    conn.close()
+    return found
+
+
+def test_t1_saves_runs_row_and_cases_row(db: Path) -> None:
+    log = EvalLog(db=db, system_prompt="Be nice.", **GOOD)
+    log.case("c01", "Where is my order 1003?", ["get_order"],
+             [{"tool": "get_order", "args": {"order_id": "1003"}}],
+             passed=True, reason="same as expected", answer="It shipped.", cost_usd=0.0021)
+    log.close()
+
+    (run,) = rows(db, "runs")
+    assert re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]+", run["run_id"])
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", run["created_at"])
+    assert run["run_id"] == log.run_id
+    assert (run["experiment"], run["model"], run["harness"], run["label"]) == ("exp03", "haiku", "sdk", "vague tools")
+    assert run["system_prompt"] == "Be nice."
+    assert json.loads(run["tools"]) == [
+        {"name": "get_order", "shown_name": "lookup", "description": "Gets information."},
+        {"name": "search_help", "shown_name": "search_help", "description": "Search help."},  # filled in
+    ]
+
+    (case,) = rows(db, "cases")
+    assert case["run_id"] == log.run_id
+    assert case["case_id"] == "c01"
+    assert case["input"] == "Where is my order 1003?"
+    assert json.loads(case["expected_tools"]) == ["get_order"]
+    assert json.loads(case["called"]) == [{"tool": "get_order", "args": {"order_id": "1003"}}]
+    assert (case["verdict"], case["reason"]) == ("PASS", "same as expected")
+    assert (case["answer"], case["cost_usd"]) == ("It shipped.", 0.0021)
+
+
+def test_t1_failed_case_is_fail_and_system_prompt_is_optional(db: Path) -> None:
+    log = EvalLog(db=db, **GOOD)
+    log.case("c02", "q", ["get_order"], [], passed=False, reason="missing ['get_order']")
+    log.close()
+    assert rows(db, "runs")[0]["system_prompt"] is None
+    case = rows(db, "cases")[0]
+    assert case["verdict"] == "FAIL"
+    assert case["answer"] is None and case["cost_usd"] is None
+
+
+def test_t8_error_saves_error_row(db: Path) -> None:
+    log = EvalLog(db=db, **GOOD)
+    log.error("c03", "q", ["search_help"], reason="TimeoutError: no reply")
+    log.close()
+    case = rows(db, "cases")[0]
+    assert case["verdict"] == "ERROR"
+    assert case["reason"] == "TimeoutError: no reply"
+    assert json.loads(case["called"]) == []
+
+
+@pytest.mark.parametrize("field, bad", [
+    ("experiment", ""),
+    ("model", None),
+    ("harness", 5),
+    ("label", "   "),
+    ("system_prompt", 7),
+    ("tools", "get_order"),
+    ("tools", [{"name": "get_order"}]),          # no description
+])
+def test_t5_bad_run_value_names_the_field(db: Path, field: str, bad: object) -> None:
+    with pytest.raises(ValueError, match=f"'{field}'"):
+        EvalLog(db=db, **{**GOOD, field: bad})
+
+
+@pytest.mark.parametrize("field, kwargs", [
+    ("case_id", dict(case_id="")),
+    ("input_text", dict(input_text=None)),
+    ("expected_tools", dict(expected_tools="get_order")),
+    ("called", dict(called=[{"args": {}}])),       # no "tool"
+    ("passed", dict(passed="yes")),
+    ("reason", dict(reason="")),
+    ("answer", dict(answer=3)),
+    ("cost_usd", dict(cost_usd="cheap")),
+])
+def test_t5_bad_case_value_names_the_field_and_saves_nothing(db: Path, field: str, kwargs: dict) -> None:
+    good = dict(case_id="c01", input_text="q", expected_tools=["get_order"],
+                called=[{"tool": "get_order", "args": {}}], passed=True, reason="ok")
+    log = EvalLog(db=db, **GOOD)
+    with pytest.raises(ValueError, match=f"'{field}'"):
+        log.case(**{**good, **kwargs})
+    log.close()
+    assert rows(db, "cases") == []
+
+
+def test_t21_called_args_json_cannot_save_names_called_and_saves_nothing(db: Path) -> None:
+    import datetime
+
+    log = EvalLog(db=db, **GOOD)
+    with pytest.raises(ValueError, match="'called'"):
+        log.case("c01", "q", ["get_order"],
+                 [{"tool": "get_order", "args": {"day": datetime.date.today()}}],
+                 passed=True, reason="ok")
+    log.close()
+    assert rows(db, "cases") == []

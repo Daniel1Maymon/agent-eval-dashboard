@@ -37,6 +37,7 @@
 - Run your agent. You do that.
 - Decide PASS or FAIL. You do that.
 - Care which harness you use.
+- Show per-agent detail for multi-agent workflows (yet). A multi-agent workflow is logged as **one run**: one input, one PASS/FAIL, and all tool calls in one list.
 
 **Why:** the library stays small, and anyone can use it with any agent.
 
@@ -250,8 +251,9 @@ It says what happened in one case.
 
 ### 8.1 The grid
 
-- **Rows:** cases.
-- **Columns:** setups, for example "haiku · clear" and "haiku · vague".
+- **Rows:** cases. A row is experiment + case id, so 2 experiments that both have `c01` never mix.
+- **Columns:** setups, for example "haiku · clear" and "haiku · vague". A column is experiment + model + label.
+  - The experiment name shows in the column only when the page holds more than one experiment.
 - **Column header:** the setup name and the harness.
 
 What a cell says:
