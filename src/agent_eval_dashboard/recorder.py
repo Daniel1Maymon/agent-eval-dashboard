@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS runs (
     harness       TEXT NOT NULL,
     label         TEXT NOT NULL,
     system_prompt TEXT,
-    tools         TEXT NOT NULL
+    tools         TEXT NOT NULL,
+    batch_id      TEXT
 );
 CREATE TABLE IF NOT EXISTS cases (
     run_id         TEXT NOT NULL REFERENCES runs(run_id),
@@ -32,12 +33,20 @@ CREATE TABLE IF NOT EXISTS cases (
     cost_usd       REAL,
     tokens         INTEGER,
     turns          INTEGER,
-    seconds        REAL
+    seconds        REAL,
+    saved_at       TEXT
 );
 """
 
 CASE_COLUMNS = ("run_id, case_id, input, expected_tools, called, verdict, reason, "
-                "answer, cost_usd, tokens, turns, seconds")
+                "answer, cost_usd, tokens, turns, seconds, saved_at")
+
+STAMP = "%Y-%m-%dT%H:%M:%SZ"   # every time in the file: UTC, to the second
+
+
+def new_id() -> str:
+    """A new run or batch id, for example 20261202-171230-91e186."""
+    return datetime.now(UTC).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
 
 
 class OldDatabase(Exception):
@@ -54,28 +63,38 @@ class EvalLog:
     """One run: create it, call case() or error() once per case, then close()."""
 
     def __init__(self, db: str | Path, experiment: str, model: str, harness: str,
-                 label: str, tools: list[dict], system_prompt: str | None = None) -> None:
+                 label: str, tools: list[dict], system_prompt: str | None = None,
+                 batch: str | None = None) -> None:
+        """batch: runs with the same text show as one entry in the run list. Without it,
+        this run is a batch of its own."""
         for name, value in (("experiment", experiment), ("model", model),
                             ("harness", harness), ("label", label)):
             _need_text(name, value)
         if system_prompt is not None:
             _need_text("system_prompt", system_prompt)
+        if batch is not None:
+            _need_text("batch", batch)
         clean_tools = _clean_tools(tools)
 
         now = datetime.now(UTC)
-        self.run_id = now.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+        self.run_id = new_id()
+        self.batch_id = batch if batch is not None else new_id()
         self._conn = sqlite3.connect(db)
-        self._conn.executescript(SCHEMA)
-        if is_old_db(self._conn):
-            self._conn.close()
-            raise OldDatabase(f"old evals.db, delete it ({db})")
-        self._conn.execute(
-            "INSERT INTO runs (run_id, created_at, experiment, model, harness, label, system_prompt, tools)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (self.run_id, now.strftime("%Y-%m-%dT%H:%M:%SZ"), experiment, model,
-             harness, label, system_prompt, json.dumps(clean_tools)),
-        )
-        self._conn.commit()
+        try:
+            self._conn.executescript(SCHEMA)
+            if is_old_db(self._conn):
+                raise OldDatabase(f"old evals.db, delete it ({db})")
+            _add_missing_columns(self._conn)
+            self._conn.execute(
+                "INSERT INTO runs (run_id, created_at, experiment, model, harness, label, system_prompt,"
+                " tools, batch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (self.run_id, now.strftime(STAMP), experiment, model,
+                 harness, label, system_prompt, json.dumps(clean_tools), self.batch_id),
+            )
+            self._conn.commit()
+        except BaseException:
+            self._conn.close()   # no open connection is left behind when the run can't start
+            raise
 
     def case(self, case_id: str, input_text: str, expected_tools: list[str], called: list[dict],
              *, passed: bool, reason: str, answer: str | None = None,
@@ -127,12 +146,26 @@ class EvalLog:
         if not isinstance(expected_tools, list) or not all(isinstance(t, str) and t for t in expected_tools):
             raise ValueError(f"'expected_tools' must be a list of tool names, got {expected_tools!r}")
         self._conn.execute(
-            f"INSERT INTO cases ({CASE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT INTO cases ({CASE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (self.run_id, case_id, input_text, json.dumps(expected_tools),
              json.dumps(called, ensure_ascii=False), verdict, reason, answer, cost_usd,
-             tokens, turns, seconds),
+             tokens, turns, seconds, datetime.now(UTC).strftime(STAMP)),
         )
         self._conn.commit()
+
+
+def _add_missing_columns(conn: sqlite3.Connection) -> None:
+    """A file made before batch_id and saved_at is still supported: add the columns.
+    Old rows keep NULL there. Only the recorder does this; the page maker never writes."""
+    for table, column in (("runs", "batch_id"), ("cases", "saved_at")):
+        if column not in {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}:
+            try:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+            except sqlite3.OperationalError as e:
+                # Another recorder added it between our check and here: that is fine.
+                if "duplicate column name" not in str(e):
+                    raise
+    conn.commit()
 
 
 def _need_text(name: str, value: Any) -> None:

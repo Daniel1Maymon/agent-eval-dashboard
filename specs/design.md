@@ -22,6 +22,9 @@
 - **Setup:** a model + a label.
   - Example: "haiku · clear tools" and "haiku · vague tools" are 2 setups.
 - **Repeat:** running the same setup again, to check that it's stable.
+- **Batch:** all the runs from one `run_eval` call (every model × every repeat). One batch = one entry in the run list on the page.
+  - Example: `run_eval(models=[haiku, sonnet], repeats=3)` → 6 runs, 1 batch.
+- **Run history:** the list of every batch in the file, newest first.
 - **Harness:** the code that runs the agent.
   - Examples: Claude Agent SDK, LangGraph, OpenAI Agents SDK, a plain API loop.
 - **`my_agent`:** a small function you write (about 10 lines). It calls your own agent and returns an `AgentResult`.
@@ -39,7 +42,7 @@
 - Run the loop for you: every model × every repeat × every case (`run_eval`).
 - Time each case, catch crashes, and decide PASS or FAIL with the built-in check.
 - Save your results in one SQLite file.
-- Turn that file into one HTML page.
+- Show that file as a page with run history: a local server on your own computer, or one offline HTML file.
 
 **It does NOT:**
 - Know your agent or your framework. You write `my_agent`, a small wrapper around your own agent.
@@ -52,7 +55,8 @@
 
 **Scale: a learning tool, not a production product.**
 - It's made for a small lab: tens of cases, a few models, a few repeats.
-- It is NOT made for company scale: thousands of cases, shared storage, history over months, logins.
+- It is NOT made for company scale: thousands of cases, shared storage, a hosted server, logins.
+  - The run list (section 8.4) is a simple list of your own batches in one local file. It is not a history tool with search, charts or deletes.
 - **Why:** tools for company scale already exist (Langfuse, Braintrust, LangSmith, Inspect AI). Building our own would take months.
 - **Later:** one future experiment plugs Exp 03 into one of those tools, to learn how companies do it.
 
@@ -122,6 +126,7 @@ run_eval(
 
 **What `run_eval` does:**
 - It loops models × repeats × cases. Each (model, repeat) is one run in `evals.db`.
+- All the runs of one call share one new batch id. So one call = one batch = one entry in the run list.
 - For each case it:
   1. times the run,
   2. calls `my_agent` and catches crashes,
@@ -156,17 +161,29 @@ run_eval(
 - `"db"`: the path of the file.
 - `"models"`: one key per model, with counts over all its repeats.
 
-### Step 3: Build the page
+### Step 3: Start the page
+
+```
+agent-eval-dashboard evals.db
+```
+
+- It starts a small server on your own computer and opens your browser.
+- It prints one line: `Serving at http://localhost:8000  (Ctrl+C to stop)`.
+- Refresh the browser to see new runs. You can leave it running while `run_eval` works.
+- Ctrl+C stops it. It prints `stopped`, with no traceback.
+- `--experiment exp03-tool-choice` shows only that experiment's batches. Leave it out to show every batch in the file.
+- `--no-browser` starts the server but does not open a browser (for tests and CI).
+
+### Step 4: Or write one offline file
 
 ```
 agent-eval-dashboard evals.db --experiment exp03-tool-choice -o report.html
 ```
 
-`--experiment` picks which runs to show. Leave it out to show every run in the file.
-
-### Step 4: Open the page
-
-Double-click `report.html`. It needs no server and no internet.
+- It writes the same page, with all the batches inside, as one file. No server is needed: double-click `report.html`. It needs no internet.
+- `--experiment` still filters. `--no-browser` is ignored with `-o`.
+- `-o` has **no default** any more (today it defaults to `report.html`). Without `-o`, the command starts the server. Every current test already passes `-o`.
+- Use it to send the results to someone, or to keep a copy.
 
 ### The other way in: `EvalLog` (your own loop)
 
@@ -198,10 +215,19 @@ log.close()
 
 - With `EvalLog` you decide PASS or FAIL, and the seconds come from your own timer.
 - `tokens`, `turns` and `seconds` are optional on `log.case`. `seconds` is optional on `log.error`.
+- **`batch=` (optional).** Each `EvalLog` is its own batch by default. To show several `EvalLog` runs as one entry in the run list, give them the same text:
+
+  ```python
+  batch = "my-batch-1"
+  for model in MODELS:
+      log = EvalLog(db="evals.db", ..., model=model, batch=batch)
+  ```
 
 ### What the README must say
 
-- **The 4 short steps**, now built around `run_eval`.
+- **The 4 short steps**, now built around `run_eval`. Step 3 is the local server; Step 4 is the offline `-o` file.
+- **`EvalLog(batch=...)`** in the `EvalLog` section: without it each `EvalLog` is its own batch; with the same text, runs share one entry in the run list. (A note for the README rewrite. The README is not edited in this step.)
+- **Batches and FLAKY:** a cell compares runs only inside one batch. `run_eval(repeats=1)` called 3 times gives 3 batches of 1 run each, so a cell never says FLAKY. Use `repeats=3` in one call to check stability.
 - **How to write `my_agent`**, with a link to `examples/`.
 - **How to count tokens** (every token read or written):
   - Anthropic: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens + output_tokens`.
@@ -238,9 +264,11 @@ log.close()
 
 ### Part 3: The page maker
 
-- **Files:** `report.py` and `cli.py`
-- **Job:** it reads the runs from the SQLite file, groups them by setup, and writes the HTML page.
-- **Why:** this is the command from Step 3.
+- **Files:** `report.py`, `cli.py` and `server.py`
+- **Job:** it reads the runs from the SQLite file, groups them into batches and each batch by setup, and makes the HTML page.
+  - `cli.py` with `-o`: writes the page to a file.
+  - `cli.py` without `-o`: calls `server.py`, which serves the same page at `http://localhost:<port>`.
+- **Why:** these are the commands from Steps 3 and 4.
 
 ### Part 4: The page
 
@@ -252,7 +280,7 @@ log.close()
 - `agent-eval-dashboard/` never imports anything from the lab repo, and has no lab-specific names or paths.
 - **Why:** it will move to its own open-source GitHub repo. The move should be a plain folder copy.
 
-**One more rule for all parts:** use only the Python standard library (`sqlite3`, `asyncio`, `inspect` and `json` are part of it). It needs Python 3.11 or newer.
+**One more rule for all parts:** use only the Python standard library (`sqlite3`, `asyncio`, `inspect`, `json`, `http.server` and `webbrowser` are part of it). It needs Python 3.11 or newer.
 **Why:** `pip install` adds nothing else to the developer's project.
 
 **`examples/` is not part of the library.**
@@ -280,18 +308,23 @@ Data moves in one direction:
                                       │ read
                                       ▼
                                   4. report.py   all the logic:
-                                     load_runs()     → rows for one experiment
+                                     load_runs()     → rows (all, or one experiment)
+                                     build_page()    → batches, newest first;
+                                                       each batch calls
                                      build_report()  → setups, cell words,
                                                        pass rate, cost, tokens,
                                                        time, warnings
-                                      │ one Python dict ("report data")
+                                      │ one Python dict ("page data")
                                       ▼
                                   5. template.html   only draws, no logic
                                       │
-                                      ▼
-                                     report.html   (one file, data inside)
+                         ┌────────────┴─────────────┐
+                         ▼                          ▼
+              with -o: report.html        without -o: server.py
+              (one file, data inside)     GET / → the same page, made again
+                                          on every refresh
 
-  cli.py = the command that runs 4 + 5.
+  cli.py = the command that runs 4 + 5, then writes the file or starts the server.
 ```
 
 **4 rules behind this shape:**
@@ -304,8 +337,9 @@ Data moves in one direction:
    - **Why:** you can change the inside of one part without breaking the others.
 3. **All logic in Python. The page only draws.**
    - **Why:** every rule gets a plain pytest test.
-4. **Standard library only, and the output is a static file.**
-   - **Why:** nothing extra to install, and no server.
+4. **Standard library only, and the page is always one self-contained HTML document.**
+   - The server sends the exact page that `-o` writes. There is no JSON API and no second page.
+   - **Why:** nothing extra to install. One page means one thing to test, and the offline file and the server never differ.
 
 **Example: adding something later**
 - **An AI judge:** goes in your own `check=` function. It just returns the verdict, so the library doesn't change.
@@ -395,6 +429,53 @@ Before the check and before saving, the library cleans each call:
 | `setup.tokens_per_run` | A number for the "Tokens / run" card | `None` |
 | `setup.avg_seconds` | A number for the "Avg time / case" card | `None` |
 
+**Page data (new, for run history).** `build_page(runs, title, now)` wraps one `build_report()` per batch. `render_html()` puts this dict in the page. The page only draws it.
+
+| Key | What it is |
+|---|---|
+| `title` | The experiment name, or `All experiments` |
+| `show_experiment` | `True` only when the batches hold more than one experiment (then the list shows experiment headings) |
+| `batches` | A list, **newest first** |
+| `batch.id` | The batch id (`runs.batch_id`, or `legacy-<first run_id>` for old rows; see 6.1) |
+| `batch.experiment` | The experiment of the batch |
+| `batch.when` | Ready text of the first run's `created_at`, in the local time of the computer that runs the command, for example `Dec 2, 17:12` |
+| `batch.label` | The label (several labels are joined with ` / `) |
+| `batch.models` | A list of `{"name", "passed", "judged"}`, one per setup, in the order of `report.setups` |
+| `batch.repeats` | The most runs of any one setup in the batch |
+| `batch.cases` | The number of distinct case ids in the batch |
+| `batch.last_saved` | Ready text, for example `last case saved 12 s ago` (see 8.4) |
+| `batch.report` | The `build_report()` dict for **this batch's runs only** |
+
+- `build_report()` itself does not change. It just gets the runs of one batch.
+- `now` is a parameter so the "ago" text can be tested with a fixed time.
+- **Newest first** = by the rowid of the batch's first run, highest first.
+- `render_html()` does not change: it puts any dict into the template and escapes every `<`.
+  - T14 and T17 switch from `render_html(build_report(...))` to `render_html(build_page(...))`, so they test the real page data.
+
+### 5.7 The local server (`server.py`)
+
+- **What it serves:** on every `GET /`, it reads the file again, calls `build_page` and `render_html`, and sends that page. This is why a refresh shows new runs.
+  - The selected batch lives in the URL hash, `#batch=<id>`. The hash never reaches the server.
+  - The query string is ignored: `/?x=1` is the same as `/`.
+- **Built on:** `http.server.ThreadingHTTPServer` with its own `BaseHTTPRequestHandler`. Never `SimpleHTTPRequestHandler`.
+  - **Why:** `SimpleHTTPRequestHandler` serves files from the folder. We serve exactly one page and nothing else.
+- **Routes, checked in this order:**
+  1. The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>` (the real port). Anything else, or no `Host` → **403**.
+     - **Why:** a bad web page could point its own domain name at 127.0.0.1 ("DNS rebinding") and read your results. Checking `Host` stops it.
+  2. `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` and `OPTIONS` → **405**.
+  3. A path other than `/` (for example `/favicon.ico` or `/evals.db`) → **404**.
+  4. `GET /` → **200** with the page, `Content-Type: text/html; charset=utf-8`.
+- **Reading the file:** one read-only connection per request (`mode=ro`, as `load_runs` does today). The viewer never writes the file: its bytes and its modified time stay the same.
+- **Address:** it binds to `127.0.0.1` only, never `0.0.0.0`.
+  - Port 8000 is the default. If port 8000 is busy, it binds to a free port (port 0) instead, and prints the real URL.
+  - The server function takes a `port` argument (default 8000). Tests pass 0. It is not a command-line flag.
+- **Start order:** load the runs once → bind the port → open the browser (unless `--no-browser`) → print `Serving at http://localhost:<port>  (Ctrl+C to stop)` (flushed at once) → serve.
+  - No runs, or an old file, at start → the same message as today, exit 1, before binding.
+- **While it runs:**
+  - The per-request log lines are turned off, so the terminal shows only the 2 lines this doc names.
+  - A read that fails during a `GET` (for example the file was deleted) → **500** with the error as plain text. The server keeps running.
+- **Ctrl+C:** it closes the server, prints `stopped`, and exits with 0. No traceback.
+
 ---
 
 ## 6. The database file
@@ -417,6 +498,11 @@ It says who ran and what the model saw.
 | `label` | `vague tools` | yes |
 | `system_prompt` | `You are a shop support assistant...` | no |
 | `tools` | `[{"name": "get_order", "shown_name": "lookup", "description": "Gets information."}]` | yes (JSON text) |
+| `batch_id` | `20261202-171230-91e186` | no (new). Old rows have NULL. |
+
+- `batch_id`: `run_eval` makes one new id per call and gives it to every (model, repeat) run of that call.
+- `EvalLog(batch=...)` saves the given text. Without `batch=`, `EvalLog` saves a new id of its own (never NULL).
+  - **Why never NULL:** NULL means "an old row" (see 6.1). Two `EvalLog` runs in a row with the same label would otherwise be joined into one batch.
 
 - `name` is the tool's real name in your code.
 - `shown_name` is the name the model saw. If you leave it out, it's the same as `name`.
@@ -440,24 +526,44 @@ It says what happened in one case.
 | `tokens` | `2040` | no |
 | `turns` | `2` | no |
 | `seconds` | `3.4` | no |
+| `saved_at` | `2026-12-02T17:20:58Z` | no (new). Written by `EvalLog.case()` and `EvalLog.error()`, in UTC. Old rows have NULL. |
 
+- `saved_at` is used only for the "last case saved … ago" text (see 8.4). For an old row it falls back to the run's `created_at`. That is the run's start time, so an old batch looks a little older than it is.
 - Tool names in `expected_tools` and `called` are always **real** names.
 - Lists are stored as JSON text. **Why:** 2 simple tables are enough; no extra table for tool calls.
 - Every INSERT names its columns. **Why:** adding a column later can't shift values into the wrong column.
 
-**An old `evals.db` (made before `tokens`, `turns`, `seconds`)**
+### 6.1 Older files
+
+There are 2 kinds of older file.
+
+**A very old `evals.db` (made before `tokens`, `turns`, `seconds`)**
 - There is no migration.
 - The library stops with a clear error: "old evals.db, delete it".
 - Both parts check this:
-  - the recorder, before it writes;
-  - the page maker: `load_runs` checks the columns before it reads.
+  - the recorder, before it writes (and before it adds any column);
+  - the page maker: `load_runs` checks the columns before it reads (with `-o` and with the server).
 - **Why:** this is a small lab tool. Deleting the file and running again is cheaper than migration code.
+
+**A file made before `batch_id` and `saved_at` (it has `tokens`, `turns`, `seconds`)**
+- This file is still supported.
+- **The recorder adds the columns.** When an `EvalLog` opens the file (it writes anyway), it adds a missing `runs.batch_id` or `cases.saved_at` with `ALTER TABLE ... ADD COLUMN`. Every old row stays, with NULL in the new column.
+- **The page maker never adds them.** It opens the file read-only. A missing column is read as NULL for every row.
+  - **Why:** the viewer must never change your file.
+- **Old rows (NULL `batch_id`) are grouped like this:**
+  - Take all runs in rowid order, **before** the `--experiment` filter.
+  - Runs that sit next to each other, all with NULL `batch_id` and the same experiment + label + harness, form one batch.
+  - Anything else in between (a different label, harness or experiment, or a run with a `batch_id`) ends the batch.
+  - The batch id is `legacy-<run_id of its first run>`.
+  - **Why before the filter:** otherwise 2 runs of experiment A with a run of experiment B between them would look like neighbours and be joined.
+- **Why this rule:** old `run_eval` calls wrote their runs one after another with the same label. So one old call becomes one batch.
+- **Known limit (old files only):** an old file can't tell apart 2 calls that ran back to back with the same experiment, label and harness. They become one batch, so 3 old `repeats=1` calls can show FLAKY. Files written after this change always split by `batch_id`.
 
 ---
 
 ## 7. Checks
 
-**You call the recorder with a missing or wrong value** (for example, no `model`, or `passed="yes"` instead of `True`/`False`)
+**You call the recorder with a missing or wrong value** (for example, no `model`, `passed="yes"` instead of `True`/`False`, or `batch=""` / `batch=5` instead of non-empty text)
 - **What happens:** the recorder raises an error at once, naming the value.
 - **Why:** bad data never gets into the file.
 
@@ -490,16 +596,22 @@ The `run_eval` crash rules are in 5.4.
 
 ## 8. What the page shows
 
+The page has 2 sides (see 8.4):
+- **Left:** the run list. One entry per batch, newest first.
+- **Right:** the dashboard of the selected batch: score cards (8.2), the grid (8.1) and the case panel (8.3).
+
+**Everything on the right comes from the selected batch only.** Cards, cells and panels never mix runs from 2 batches.
+
 ### 8.1 The grid
 
 - **Rows:** cases. A row is experiment + case id, so 2 experiments that both have `c01` never mix.
 - **Columns:** setups, for example "haiku · clear" and "haiku · vague". A column is experiment + model + label.
-  - The experiment name shows in the column only when the page holds more than one experiment.
+  - The experiment name shows in the column only when the batch holds more than one experiment. That happens only when `EvalLog(batch=...)` is shared across experiments.
 - **Column header:** the setup name and the harness.
 
 What a cell says:
 
-| Runs of that setup | Result | Cell shows |
+| Runs of that setup (in this batch) | Result | Cell shows |
 |---|---|---|
 | 1 run | passed | PASS |
 | 1 run | failed | FAIL |
@@ -523,7 +635,7 @@ Under the word, a cell shows **averages** of tokens, turns and time:
 - It uses only the rows that recorded that value.
 - ERROR rows are left out, the same as for the pass rate.
 
-### 8.2 Score cards (one per setup)
+### 8.2 Score cards (one per setup in the batch)
 
 - Passed / judged, for example "9 / 10".
 - Cost per run. The total cost is in small text below it.
@@ -533,27 +645,80 @@ Under the word, a cell shows **averages** of tokens, turns and time:
 
 **Why cost per run:** 5 runs of one model against 1 run of another would make the totals unfair.
 
-### 8.3 Click a row: the case panel
+### 8.3 Click a cell: the case panel
 
-- Click a row, and a panel opens **right under that row**. You don't need to scroll.
-- Click the row again to close it.
-- Opening one row closes any other open row.
+- **Each cell is its own button.** The cell is the colored box (STABLE, FLAKY, ALWAYS FAILS, PASS, FAIL, ERROR).
+  - It is a real `<button>`, so Enter and Space work.
+  - It carries the row and the column, for example `data-case="3" data-col="1"`. The column links it to that setup's runs in `report.cases[3].cells[1].results`.
+- Click a cell, and a panel opens **right under that row**. You don't need to scroll.
+- The panel shows **only that column's runs** (that model + label) for that case.
+- Click another cell in the same row → the panel switches to that column.
+- Click the same cell again → the panel closes.
+- Opening a panel in another row closes the open one.
+- Clicking the case text (the first column) does nothing.
+- The legend says `Click a cell to see its runs.` (it used to say "Click a row").
 
-The panel shows 4 things, in this order:
+The panel shows, in this order:
 
-1. **Input:** the question the model got.
-2. **Tools given:** each tool's name, shown name and description.
-   - If every setup saw the same tools and system prompt, they appear once.
-   - If not, each setup's version appears. In Exp 03, clear vs vague is the whole point.
+1. **Header:** `<model> · <label>` (the setup name).
+2. **Input:** the question the model got.
 3. **Expected tools.**
-4. **A table of every setup × every run.** Each row has:
+4. **One line per run** of that setup. Each line has:
+   - `Run n`.
    - The tools called, with their args.
    - PASS / FAIL / ERROR, with the reason.
    - The cost.
    - The tokens, turns and seconds of that run (not averages).
    - A closed "show answer" link.
+5. **A closed "show tools & prompt" link.** Open it to see that setup's system prompt and each tool's name, shown name and description.
+   - **Why closed:** it is the same text on every panel. In Exp 03 it still matters (clear vs vague), so it is one click away.
 
 **Important:** the built-in check only looks at tool names. Nothing grades the answer text, unless you pass your own `check=`.
+
+### 8.4 The run list (left side)
+
+```
+┌───────────────────────────┬──────────────────────────────────────────────┐
+│ RUNS · NEWEST FIRST       │ Dec 2, 17:12 · clear tools                   │
+│ ┌───────────────────────┐ │ 3 models · 3 repeats · 15 cases              │
+│ │ Dec 2, 17:12          │ │ last case saved 4 min ago                    │
+│ │ clear tools           │ │                                              │
+│ │ haiku 40/45 · sonnet  │ │ [card haiku] [card sonnet] [card opus]       │
+│ │ 45/45 · opus 45/45    │ │                                              │
+│ └───────────────────────┘ │ Case            haiku    sonnet   opus       │
+│   Dec 2, 15:10            │ c01 Where is…   STABLE   STABLE   STABLE     │
+│   clear tools             │ m01 Cancel…     ALWAYS…  STABLE   STABLE     │
+│   haiku 10/10             │ ...                                          │
+└───────────────────────────┴──────────────────────────────────────────────┘
+```
+
+**One entry = one batch** (one `run_eval` call, or `EvalLog` runs with the same `batch=`). It shows:
+- the date and time (`batch.when`);
+- the label;
+- one score per setup, for example `haiku 40/45 · sonnet 45/45 · opus 45/45`.
+
+**Rules:**
+- Newest first. The newest batch is selected when the page opens.
+- Click an entry → the right side shows that batch's dashboard.
+- The selected batch is kept in the URL hash, `#batch=<id>`. So a refresh keeps the same batch.
+  - An unknown id (for example a deleted batch) → the newest batch.
+- **Experiment headings** in the list show only when the page holds more than one experiment (`show_experiment`).
+- The right side has a head: the date and time, the label, the number of models, repeats and cases, and the "last case saved" text.
+
+**"last case saved … ago"**
+- Every batch shows it. It is worked out in Python from the newest `saved_at` of the batch (or `created_at` for old rows) and `now`.
+- Formats (whole numbers, rounded down):
+  - under 60 seconds: `last case saved 12 s ago`;
+  - under 60 minutes: `last case saved 4 min ago`;
+  - under 24 hours: `last case saved 3 h ago`;
+  - 24 hours or more: `last case saved 2 d ago`.
+- There is no "running" label. **Why:** the library can't know if a run is still going (it may have crashed). The "ago" text lets you judge.
+- A batch that is still running shows the cases saved so far. Refresh to see more.
+- In an `-o` file, `now` is the time the file was written. The text does not change later.
+
+**A batch never mixes with another batch.**
+- A consequence: `run_eval(repeats=1)` called 3 times = 3 batches of 1 run each. Each cell says PASS or FAIL, **never FLAKY**.
+- To check stability, use `repeats=3` in one call.
 
 ---
 
@@ -655,25 +820,79 @@ Each line: what we do → what we expect.
 - **T66** An object whose `__call__` is `async` → it is awaited, and every case is saved.
 
 **Old database**
-- **T51** An `evals.db` with the old `cases` table (no `tokens`, `turns`, `seconds`) → the recorder stops with "old evals.db, delete it", and nothing is written.
-- **T61** The same old `evals.db` given to the command → `load_runs` stops with "old evals.db, delete it", and the command exits with 1, without a traceback.
+- **T51** An `evals.db` with the old `cases` table (no `tokens`, `turns`, `seconds`) → the recorder stops with "old evals.db, delete it", and nothing is written (no row, and no `batch_id` / `saved_at` column added).
+- **T61** The same old `evals.db` given to the command, with `-o` and without `-o` (parametrized) → `load_runs` stops with "old evals.db, delete it", and the command exits with 1, without a traceback. Without `-o`, no port is bound and no browser opens.
 
 **End to end**
-- **T52** A tiny **async** fake agent, `run_eval` on 2 cases, then the command → the HTML page has the case ids, the setup name and the tokens text.
+- **T52** A tiny **async** fake agent, `run_eval` on 2 cases, then the command with `-o` → the HTML page has the case ids, the setup name and the tokens text.
+
+### 10.3 Run history and the local server (new)
+
+Each line: what we do → what we expect. Every test function name starts with its ID, for example `test_t67_run_eval_one_batch_id`.
+
+- Server tests start the server in a thread with `port=0` and `--no-browser` (or `webbrowser.open` patched), and send requests with `http.client`.
+- No test opens a real browser.
+
+**Batches: saving**
+- **T67** `run_eval` with 2 models × 2 repeats → all 4 `runs` rows have the same `batch_id`, and it is not NULL.
+- **T68** `run_eval` called twice with the same label → 2 different `batch_id`s, and `build_page` gives 2 batches.
+- **T69** 2 `EvalLog` runs in a row, same experiment + label + harness, no `batch=` → 2 different non-NULL `batch_id`s, and `build_page` gives 2 batches.
+- **T70** 2 `EvalLog` runs with `batch="b1"` → both rows have `batch_id` `b1`, and `build_page` gives 1 batch.
+- **T71** `EvalLog(batch="")` and `EvalLog(batch=5)` (parametrized) → an error that names `batch`, and nothing is saved.
+- **T72** `EvalLog.case()` and `EvalLog.error()` → each `cases` row has `saved_at` in the form `YYYY-MM-DDTHH:MM:SSZ`.
+- **T73** An older-but-supported file (has `tokens`, `turns`, `seconds`; no `batch_id`, no `saved_at`) with 2 runs, then a new `EvalLog` → both columns exist, every old row is still there with NULL in the new columns, and the new run is saved with a `batch_id`.
+
+**Batches: reading**
+- **T74** The same older-but-supported file given to `load_runs` + `build_page` (no `EvalLog`) → no error, 1 batch, and the file still has no `batch_id` column (the reader added nothing).
+- **T75** 3 old runs in a row (NULL `batch_id`), same experiment + label + harness → 1 batch with 3 runs, id `legacy-<run_id of the first run>`.
+- **T76** 3 old runs with labels A, B, A (NULL `batch_id`) → 3 batches. The label in between splits them.
+- **T77** 3 old runs of experiments A, B, A (NULL `batch_id`, same label and harness), with `--experiment A` → 2 batches for A, not 1 (grouping happens before the filter).
+- **T78** 3 batches saved one after another → `build_page(...)["batches"]` is newest first: the last saved batch is `batches[0]`.
+- **T79** The same setup in 2 batches of 1 run each, c01 PASS in the first and FAIL in the second → batch 1's cell says PASS, batch 2's cell says FAIL, never FLAKY. Each batch's score card counts only its own runs (1 / 1 and 0 / 1).
+- **T80** `show_experiment` → `False` when every batch has one experiment, `True` when the batches hold 2 experiments.
+- **T81** `last_saved` with a fixed `now` (parametrized): newest `saved_at` 12 s before → `last case saved 12 s ago`; 4 min 30 s → `4 min ago`; 3 h → `3 h ago`; 50 h → `2 d ago`; old rows with NULL `saved_at` → worked out from the run's `created_at`.
+- **T82** One batch of 3 models × 3 repeats × 15 cases, label `clear tools` → `batch.label` is `clear tools`, `batch.models` has 3 items with the right `passed` / `judged`, `batch.repeats` is 3, `batch.cases` is 15, and `batch.when` is the first run's `created_at` as local time. The test sets the time zone to UTC (`monkeypatch.setenv("TZ", "UTC")` + `time.tzset()`), so `2026-12-02T17:12:30Z` → `Dec 2, 17:12`.
+
+**The page**
+- **T83** 2 batches, command with `-o` → the file's embedded data holds both batch ids and both batches' case data. With `--experiment` → only that experiment's batches.
+- **T84** Unknown `#batch=` falls back to the newest batch. Tested in 2 parts, without a browser:
+  - Python: `batches[0]` in the embedded data is the newest batch, and every batch id is in the data.
+  - A string check on `template.html`: it reads `location.hash`, and when no batch matches it picks `batches[0]`.
+  - The real click and hash behavior is a manual check (see section 13).
+- **T85** String checks on `template.html`: each cell is drawn as a `<button>` with `data-case` and `data-col`; the case row `<tr>` has no `role="button"` and no `tabindex`; the click handler looks up `[data-col]`, not `tr.fq`; and the text `Click a row` is gone (the legend says `Click a cell to see its runs.`).
+- **T86** A case with 2 setups that have different results (setup 1: PASS, PASS; setup 2: FAIL) → `cells[0].results` holds only setup 1's 2 runs and `cells[1].results` holds only setup 2's 1 run. This is the data the panel draws.
+
+**The local server**
+- **T87** `GET /` → 200, `Content-Type: text/html; charset=utf-8`, and the body is the same page `render_html(build_page(...))` makes (same batch ids in the data). The server address is `127.0.0.1`.
+- **T88** `GET /favicon.ico` and `GET /evals.db` (parametrized) → 404.
+- **T89** `POST /`, `PUT /`, `PATCH /`, `DELETE /`, `HEAD /`, `OPTIONS /` (parametrized) → 405.
+- **T90** `Host: evil.example:<port>` → 403. No `Host` → 403. `Host: localhost:<port>` and `Host: 127.0.0.1:<port>` → 200.
+- **T91** Port busy: the test holds a **listening** socket on `127.0.0.1:<free port>`, then starts the server with that port → the server binds another port, prints `Serving at http://localhost:<real port>  (Ctrl+C to stop)`, and `GET /` on the real port gives 200.
+- **T92** `--no-browser` → `webbrowser.open` (patched) is never called. Without it → called once, with the printed URL, after the port is bound.
+- **T93** Viewing never writes: the file's SHA-256 and modified time before; 3 `GET /`; after → both the same.
+- **T94** Refresh shows new runs: `GET /` → 1 batch; then `run_eval` adds a batch; `GET /` again → 2 batches, and the new one is first.
+- **T95** The file is deleted while the server runs → `GET /` gives 500 with plain text; a second `GET /` is still answered (the server did not stop).
+- **T96** The command without `-o` in a subprocess with `--no-browser`; wait for the `Serving at` line; send SIGINT → stdout ends with `stopped`, stderr has no `Traceback`, and the exit code is 0.
+- **T97** The command without `-o` on a file with no runs → exits 1 with "no runs found", and no port is bound.
+- **T98** A `GET /favicon.ico` (404) and a `GET /` → nothing is printed to stdout or stderr (the request log is off).
 
 ---
 
 ## 11. Not now (later, maybe)
 
 - An AI judge, or grading of answer text (you can do it in your own `check=`).
-- Hosting, a database server or a web server.
+- Hosting, a database server, or a server that other computers can reach. (The local server in 5.7 listens on your own computer only.)
+- **Compare 2 runs** (▲ / ▼ in each cell and card, against a run you pick). **This is the first next step** after run history.
+- Delete runs from the page.
+- Search in the run list.
+- Charts over time (for example the pass rate of one setup across batches).
 - Multi-agent runs, including a per-call `agent` field that says which agent made each call.
 - A built-in tool-order check, args check or answer check. Use `check=` for these.
 - A built-in price table, or `run_eval(prices=...)` (would need separate input/output token fields). For now, `my_agent` works out `cost_usd`.
 - Framework helper functions inside the library. `examples/` shows how instead.
 - Publishing to PyPI, after Exp 03 works with the library.
 - Moving to its own open-source GitHub repo. This **will** happen, after Exp 03 works with it. The license and repo name get decided then.
-- Company scale: a shared database server, history views over months, logins, full traces. That's covered by the future "real eval tool" experiment instead.
+- Company scale: a shared database server, history views across teams and months, logins, full traces. That's covered by the future "real eval tool" experiment instead.
 
 ---
 
@@ -689,9 +908,10 @@ agent-eval-dashboard/
 │   ├── __init__.py           # exports run_eval, AgentResult, EvalLog
 │   ├── recorder.py           # Part 1
 │   ├── runner.py             # Part 2: run_eval, AgentResult, cleaning, _builtin_check (private)
-│   ├── report.py             # Part 3: read, check, group
-│   ├── cli.py                # Part 3: the command
-│   └── template.html         # Part 4
+│   ├── report.py             # Part 3: read, check, group into batches and setups
+│   ├── cli.py                # Part 3: the command (-o file, or the server)
+│   ├── server.py             # Part 3: the local server (5.7)
+│   └── template.html         # Part 4: run list + dashboard
 ├── examples/                 # ready my_agent files; never imported by the library
 │   ├── own_loop_anthropic.py     # plain Anthropic API loop
 │   ├── claude_agent_sdk.py
@@ -720,3 +940,15 @@ agent-eval-dashboard/
 - **Every example and the README's `my_agent` fill both `tokens` and `cost_usd`:** `total_cost_usd` for the Claude Agent SDK, and the 2-line token × price formula for the others.
 - **One real smoke run:** `run_eval` with one cheap model on a few cases, then the command, then open the page and see the cells, score cards and panel.
 - Each file in `examples/` has been run once for real.
+- **Run history works on a real file:**
+  1. Copy `experiment-03-tool-choice/evals-3models.db` to a scratch folder. Never use the original.
+  2. Write down the copy's SHA-256.
+  3. Run `agent-eval-dashboard <copy>`. The browser opens at the printed URL.
+  4. The run list shows **1 batch** (an old file, so it is grouped by the rule in 6.1).
+  5. Its scores are **haiku 40/45, sonnet 45/45, opus 45/45**, in the list and on the cards.
+  6. Click a cell (for example haiku on m01). The panel opens under the row with only haiku's 3 runs. Click the same cell → it closes. Click sonnet's cell → it switches.
+  7. Open "show tools & prompt" in the panel. The tools and prompt show.
+  8. Put `#batch=nope` in the URL and refresh. The newest batch shows.
+  9. Press Ctrl+C. It prints `stopped`, with no traceback.
+  10. The copy's SHA-256 is the same as in step 2.
+- **Manual checks of the page's clicks** (pure JavaScript, no test): a cell opens, switches and closes its panel; Enter and Space on a focused cell do the same; clicking a run in the list changes the right side and the URL hash.

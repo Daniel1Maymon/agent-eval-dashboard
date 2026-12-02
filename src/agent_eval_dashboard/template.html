@@ -6,141 +6,302 @@
 <title>Agent eval report</title>
 <style>
 :root{color-scheme:light dark;
- --bg:light-dark(#fff,#0e1116);--ink:light-dark(#111418,#e9edf2);--mute:light-dark(#5b636d,#9aa4af);
- --line:light-dark(#e3e6ea,#262c34);--panel:light-dark(#f6f7f9,#161b22);
- --pass:light-dark(#00874c,#2fc47f);--passbg:light-dark(#e3f5ec,#10291d);
- --fail:light-dark(#d4211b,#ff5a52);--failbg:light-dark(#fde6e5,#341614);
- --flaky:light-dark(#9a5b00,#ffb84d);--flakybg:light-dark(#fff1d6,#33270f);
- --errbg:light-dark(#eceef1,#20262e);--blue:light-dark(#0a5cff,#5b93ff)}
+ --bg:light-dark(#f4f5f7,#0e1116);--card:light-dark(#fff,#161b22);--ink:light-dark(#16181d,#e9edf2);
+ --mute:light-dark(#6b7280,#9aa4af);--faint:light-dark(#9ca3af,#6b7480);--line:light-dark(#e5e7eb,#262c34);
+ --soft:light-dark(#f9fafb,#1b2129);--accent:light-dark(#5b5bd6,#8f8fff);--accentbg:light-dark(#eeeefc,#23234a);
+ --accentline:light-dark(#d4d4f7,#3a3a70);
+ --pass:light-dark(#0f7b4a,#2fc47f);--passbg:light-dark(#e7f6ee,#10291d);--passline:light-dark(#9fd3b8,#2a6b4b);
+ --fail:light-dark(#c8291f,#ff5a52);--failbg:light-dark(#fdecea,#341614);--failline:light-dark(#f0b1ab,#7a2f2a);
+ --flaky:light-dark(#9a5b00,#ffb84d);--flakybg:light-dark(#fff4dc,#33270f);--flakyline:light-dark(#ecc983,#6e5420);
+ --mono:ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box;min-width:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0}
-main{max-width:1340px;margin:0 auto;padding:32px max(4vw,16px)}
-h1{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0 0 20px;font-weight:800}
-.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:12px;margin-bottom:18px}
-.score{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
-.score .n{font-size:30px;font-weight:800;line-height:1}
-.l,.small,.id,.harness{color:var(--mute);font-size:13px}
-.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--mute);margin:0 0 12px}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1380px;margin:0 auto;padding:24px 16px 60px}
+.page{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 22px 22px}
+h1{font-size:20px;margin:0 0 14px;font-weight:700}
+
+/* left: the run list */
+.split{display:grid;grid-template-columns:270px minmax(0,1fr);gap:18px}
+.side{border-right:1px solid var(--line);padding-right:14px}
+.side h3{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;margin:2px 0 8px}
+.side h4{font-size:12px;color:var(--ink);margin:12px 0 4px;font-weight:700}
+.runitem{all:unset;display:block;cursor:pointer;width:100%;box-sizing:border-box;padding:9px 10px;border-radius:8px;margin-bottom:4px;border:1px solid transparent}
+.runitem:hover{background:var(--soft)}
+.runitem:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.runitem.on{background:var(--accentbg);border-color:var(--accentline)}
+.runitem .w{font-weight:600;font-size:13px}
+.runitem .l{font-size:12px;color:var(--mute)}
+.runitem .s{font-size:12px;margin-top:2px}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}.side{border-right:0;padding-right:0}}
+
+/* right: the head of the selected batch */
+.runhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:12px}
+.runhead h2{font-size:18px;margin:0}
+.meta{color:var(--mute);font-size:13px}
+
+/* score cards */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:14px}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--card)}
+.card .n{font-size:26px;font-weight:800;line-height:1.1}
+.card .nm{color:var(--mute);font-size:12.5px;margin-bottom:6px}
+.card .kv{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute)}
+.card .kv b{color:var(--ink);font-weight:600}
+.card .tot{font-size:11.5px;color:var(--faint);text-align:right}
+
+/* the grid */
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--mute);margin-bottom:8px;align-items:center}
+.legend .try{margin-left:auto;color:var(--accent);font-weight:600}
 .scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:14px}
-th{text-align:left;font-weight:600;color:var(--mute);padding:8px 10px;border-bottom:1px solid var(--line)}
-td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
-tr.fq{cursor:pointer}
-tr.fq:hover,tr.fq.on{background:color-mix(in srgb,var(--blue) 8%,transparent)}
-tr.openrow>td{padding:0 0 10px}
-tr.mstart>td{border-top:2px solid var(--line)}
-.q{font-weight:600;min-width:200px}
-.warn{color:var(--flaky);font-size:13px;font-weight:600;margin-top:4px}
-.cell{border-radius:8px;padding:8px 10px;min-width:130px}
-.cell.p{background:var(--passbg)}.cell.f{background:var(--failbg)}
-.cell.k{background:var(--flakybg)}.cell.e{background:var(--errbg)}
-.tag{font-weight:800;font-size:12px;letter-spacing:.02em}
-.p .tag,.tag.p{color:var(--pass)}.f .tag,.tag.f{color:var(--fail)}
-.k .tag,.tag.k{color:var(--flaky)}.e .tag,.tag.e{color:var(--mute)}
-.rate{font-size:20px;font-weight:800}
-.story{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:4px 0;background:var(--bg)}
-.step{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
-.step:first-child{border-top:0}
-.step .k{font-size:13px;font-weight:600;color:var(--mute)}
-.bubble{white-space:pre-wrap}
-code{font:13px ui-monospace,Menlo,monospace;background:var(--panel);padding:2px 6px;border-radius:5px;overflow-wrap:anywhere}
-h4{margin:8px 0 4px;font-size:14px}
-ul{margin:4px 0;padding-left:18px}
-details summary{cursor:pointer;color:var(--blue);font-size:13px}
-@media(max-width:700px){.step{grid-template-columns:minmax(0,1fr);gap:4px}th,td{padding:6px 4px}}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:bottom}
+th small{display:block;font-weight:400;color:var(--faint)}
+td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.q{width:30%;min-width:200px}
+tr.open > td{border-bottom-color:transparent}
+.id{color:var(--faint);font-size:11.5px;font-family:var(--mono)}
+.warn{color:var(--flaky);font-size:12px;font-weight:600;margin-top:2px}
+
+/* each cell is its own button */
+.cell{all:unset;box-sizing:border-box;width:100%;min-width:130px;cursor:pointer;border-radius:7px;padding:5px 9px;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;
+  border:1px solid transparent;transition:border-color .12s,box-shadow .12s}
+.cell.p{background:var(--passbg)}.cell.f{background:var(--failbg)}.cell.k{background:var(--flakybg)}
+.cell.e{background:var(--soft);color:var(--faint)}
+.cell.p:hover{border-color:var(--passline)}.cell.f:hover{border-color:var(--failline)}.cell.k:hover{border-color:var(--flakyline)}
+.cell.e:hover{border-color:var(--line)}
+div.cell{cursor:default}
+.cell:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cell.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.cell .chev{margin-left:auto;color:var(--faint);font-size:11px;transition:transform .15s}
+.cell:hover .chev{color:var(--mute)}
+.cell.sel .chev{transform:rotate(180deg);color:var(--accent)}
+.tag{font-weight:800;font-size:11px;letter-spacing:.03em}
+.p .tag,.tag.p{color:var(--pass)}.f .tag,.tag.f{color:var(--fail)}.k .tag,.tag.k{color:var(--flaky)}.e .tag,.tag.e{color:var(--mute)}
+.rate{font-weight:700}
+.small{color:var(--mute);font-size:11.5px;width:100%}
+
+/* the case panel */
+tr.detail > td{padding:0 8px 12px;border-bottom:1px solid var(--line)}
+.panel{border:1px solid var(--accentline);border-left:3px solid var(--accent);border-radius:8px;background:var(--card);box-shadow:0 2px 10px rgba(30,30,90,.06);padding:10px 14px}
+.ph{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ph .t{font-weight:700;font-size:14px}
+.ph .sum{font-size:12px;color:var(--mute)}
+.x{all:unset;cursor:pointer;margin-left:auto;color:var(--mute);font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid var(--line)}
+.x:hover{background:var(--soft);color:var(--ink)}
+.x:focus-visible,.lnk:focus-visible,.ell:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.io{font-size:12.5px;color:var(--mute);margin:4px 0 8px;display:flex;flex-wrap:wrap;column-gap:22px}
+.io b{color:var(--ink);font-weight:500;white-space:pre-wrap}
+.io code{font-family:var(--mono);font-size:12px;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.runs{border-top:1px solid var(--line)}
+.rl{display:grid;grid-template-columns:48px minmax(0,1fr) auto auto auto;gap:4px 14px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.rl:last-child{border-bottom:0}
+.rn{color:var(--mute);font-weight:600;white-space:nowrap}
+.calls{font-family:var(--mono);font-size:12px;line-height:1.55;overflow-wrap:break-word}
+.calls .kv{white-space:nowrap}
+.calls .fn{color:var(--accent);font-weight:600}
+.calls .ar{color:var(--mute)}
+.calls .st{color:var(--flaky)}
+.calls .arrow{color:var(--faint);padding:0 4px 0 2px;font-family:system-ui;white-space:nowrap}
+.calls .none{color:var(--faint);font-family:system-ui;font-style:italic}
+.ell{all:unset;cursor:pointer;color:var(--accent);font-weight:700;padding:0 3px;border-radius:3px;background:var(--accentbg)}
+.vd{display:flex;gap:7px;align-items:baseline}
+.vd .tag{flex:none}
+.vd .why{color:var(--mute);font-family:var(--mono);font-size:11.5px;overflow-wrap:anywhere}
+.nums{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.nums b{color:var(--ink);font-weight:600}
+.lnk{all:unset;cursor:pointer;color:var(--accent);font-size:12px;white-space:nowrap}
+.lnk:hover{text-decoration:underline}
+.ans{grid-column:2 / -1;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:12.5px;white-space:pre-wrap;color:var(--ink)}
+.ans[hidden],.cfg[hidden],.rest[hidden]{display:none}
+.foot{margin-top:6px}
+.cfg{margin-top:6px;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:12.5px}
+.cfg h4{margin:0 0 3px;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.cfg .sp{white-space:pre-wrap;margin:0 0 8px}
+.cfg ul{margin:0;padding-left:0;list-style:none}
+.cfg li{margin:2px 0}
+.cfg li code{font-family:var(--mono);color:var(--accent);font-weight:600;font-size:12px}
+@media(max-width:1000px){.rl{grid-template-columns:48px minmax(0,1fr)}.rl > :nth-child(n+3){grid-column:2}.ans{grid-column:1 / -1}}
+@media(max-width:700px){.page{padding:12px}th,td{padding:5px 4px}}
 </style>
 </head>
 <body>
-<main id="app"></main>
+<main><div class="page" id="app"></div></main>
 <script>
-const R = /*__REPORT_DATA__*/null;
+const P = /*__REPORT_DATA__*/null;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money = n => n == null ? "not recorded" : "$" + n.toFixed(4);
+const cost = n => n == null ? "—" : "$" + (n < 0.01 ? n.toFixed(5) : n.toFixed(4));
 const tok = n => n == null ? "not recorded" : Math.round(n).toLocaleString("en-US");
 const secs = n => n == null ? "not recorded" : n.toFixed(1) + " s";
-const dash = v => v == null ? "—" : esc(v);
+const kfmt = n => n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(Math.round(n));
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const want = t => t.length ? t.join(", ") : "no tool";
-const call = c => `<code>${esc(c.tool)}(${esc(typeof c.args === "string" ? c.args : Object.entries(c.args || {}).map(([k, v]) => k + "=" + JSON.stringify(v)).join(", "))})</code>`;
 const CLS = {PASS: "p", STABLE: "p", FAIL: "f", "ALWAYS FAILS": "f", FLAKY: "k", ERROR: "e", "": "e"};
-const MANY_EXP = new Set(R.setups.map(s => s.experiment)).size > 1;
-let openCase = null;   // index of the open row in R.cases (a row is experiment + case id)
 
-function cards() {
-  return R.setups.map(s => `<div class="score">
-    <div class="n">${s.passed} / ${s.judged}</div>
-    <div class="l">${esc(s.name)} · ${s.runs} ${s.runs === 1 ? "run" : "runs"}</div>
-    <div>Cost per run: <b>${money(s.cost_per_run)}</b></div>
-    ${s.cost_total == null ? "" : `<div class="small">total ${money(s.cost_total)}</div>`}
-    <div>Tokens / run: <b>${tok(s.tokens_per_run)}</b></div>
-    <div>Avg time / case: <b>${secs(s.avg_seconds)}</b></div>
-  </div>`).join("");
+// The selected batch lives in the URL hash (#batch=<id>), so a refresh keeps it.
+// open = the open panel: {c: row index in report.cases, col: column index in report.setups}.
+const state = {open: null};
+function hashBatch() {
+  return new URLSearchParams(location.hash.slice(1)).get("batch");
+}
+function selected() {
+  const id = hashBatch();
+  return P.batches.find(b => b.id === id) || P.batches[0];   // unknown id -> the newest batch
 }
 
-function toolsBlock(s) {
-  const prompt = s.system_prompt ? `<div class="small">System prompt</div><div class="bubble">${esc(s.system_prompt)}</div>` : "";
-  const tools = s.tools.map(t => `<li><code>${esc(t.name)}</code>${t.shown_name !== t.name ? ` shown as <code>${esc(t.shown_name)}</code>` : ""}: ${esc(t.description)}</li>`).join("");
-  return `${prompt}<ul>${tools}</ul>`;
+// ---------- the run list ----------
+function runList(current) {
+  let lastExp = null;
+  return P.batches.map(b => {
+    const head = P.show_experiment && b.experiment !== lastExp ? `<h4>${esc(b.experiment)}</h4>` : "";
+    lastExp = b.experiment;
+    return `${head}<button type="button" class="runitem${b.id === current.id ? " on" : ""}" data-batch="${esc(b.id)}" aria-current="${b.id === current.id}">
+      <div class="w">${esc(b.when)}</div>
+      <div class="l">${esc(b.label)}</div>
+      <div class="s">${b.models.map(m => `${esc(m.name)} <b>${m.passed}/${m.judged}</b>`).join(" · ")}</div>
+    </button>`;
+  }).join("");
 }
 
-function panel(c) {
-  const mine = R.setups.map((s, i) => [s, i]).filter(([s]) => s.experiment === c.experiment);
-  const given = R.same_inputs ? toolsBlock(R.setups[0])
-    : mine.map(([s]) => `<h4>${esc(s.name)}</h4>${toolsBlock(s)}`).join("");
-  const expected = c.expected_tools.length ? c.expected_tools.map(t => `<code>${esc(t)}</code>`).join(" + ") : "<b>No tool</b>";
-  const rows = mine.map(([s, i]) => c.cells[i].results.map((r, j) => `<tr${j === 0 ? ' class="mstart"' : ""}>
-    <td>${j === 0 ? `<b>${esc(s.name)}</b>` : ""}</td>
-    <td>Run ${r.run_no}</td>
-    <td>${r.called.length ? r.called.map(call).join("<br>") : "<b>No tool</b>"}</td>
-    <td><span class="tag ${CLS[r.verdict]}">${r.verdict}</span> ${esc(r.reason)}</td>
-    <td>${r.cost_usd == null ? "—" : money(r.cost_usd)}</td>
-    <td>${dash(r.tokens)}</td>
-    <td>${dash(r.turns)}</td>
-    <td>${r.seconds == null ? "—" : secs(r.seconds)}</td>
-    <td>${r.answer ? `<details><summary>show answer</summary><div class="bubble">${esc(r.answer)}</div></details>` : ""}</td>
-  </tr>`).join("")).join("");
-  return `<div class="story">
-    <div class="step"><div class="k">1. Input</div><div class="bubble">${esc(c.input)}</div></div>
-    <div class="step"><div class="k">2. Tools given</div><div>${given}</div></div>
-    <div class="step"><div class="k">3. Expected</div><div>${expected}</div></div>
-    <div class="step"><div class="k">4. Every run</div><div class="scroll"><table>
-      <thead><tr><th>Setup</th><th>Run</th><th>Tools called</th><th>Result</th><th>Cost</th><th>Tokens</th><th>Turns</th><th>Time</th><th></th></tr></thead>
-      <tbody>${rows}</tbody></table></div></div>
+// ---------- the panel ----------
+const LIMIT = 60;
+function argVal(v) {
+  if (typeof v !== "string") return `<span class="ar">${esc(JSON.stringify(v))}</span>`;
+  if (v.length <= LIMIT) return `<span class="st">"${esc(v)}"</span>`;
+  return `<span class="st">"<span class="cut">${esc(v.slice(0, LIMIT))}</span><span class="rest" hidden>${esc(v.slice(LIMIT))}</span>`
+       + `<button type="button" class="ell" aria-expanded="false" title="Show the full text">…</button>"</span>`;
+}
+function callsHtml(called) {
+  if (!called.length) return `<span class="none">no tool called</span>`;
+  return called.map(c => {
+    const args = c.args && typeof c.args === "object" && !Array.isArray(c.args)
+      ? Object.entries(c.args).map(([k, v]) => `<span class="${typeof v === "string" && v.length > LIMIT ? "kl" : "kv"}"><span class="ar">${esc(k)}=</span>${argVal(v)}</span>`).join(`<span class="ar">, </span>`)
+      : (c.args == null ? "" : argVal(c.args));
+    return `<span class="call"><span class="fn">${esc(c.tool)}</span><span class="ar">(</span>${args}<span class="ar">)</span></span>`;
+  }).join(`<span class="arrow">&nbsp;→</span> `);
+}
+function runLine(r) {
+  const nums = [`<b>${cost(r.cost_usd)}</b>`];
+  if (r.tokens != null) nums.push(`${kfmt(r.tokens)} tok`);
+  if (r.turns != null) nums.push(plural(Number(r.turns), "turn", "turns"));
+  if (r.seconds != null) nums.push(`${r.seconds.toFixed(1)} s`);
+  return `<div class="rl" data-run="${r.run_no}" data-verdict="${esc(r.verdict)}">
+    <span class="rn">Run ${r.run_no}</span>
+    <span class="calls">${callsHtml(r.called)}</span>
+    <span class="vd"><span class="tag ${CLS[r.verdict]}">${esc(r.verdict)}</span><span class="why">${esc(r.reason)}</span></span>
+    <span class="nums">${nums.join(" · ")}</span>
+    ${r.answer ? `<button type="button" class="lnk ansbtn" aria-expanded="false">show answer</button>
+    <div class="ans" hidden>${esc(r.answer)}</div>` : "<span></span>"}
+  </div>`;
+}
+function panelHtml(c, cell, s, n, col) {
+  const exp = c.expected_tools.length ? c.expected_tools.map(t => `<code>${esc(t)}</code>`).join(" ") : `<code>no tool</code>`;
+  const tools = s.tools.map(t => `<li><code>${esc(t.name)}</code>${t.shown_name !== t.name ? ` shown as <code>${esc(t.shown_name)}</code>` : ""} — ${esc(t.description)}</li>`).join("");
+  const prompt = s.system_prompt ? `<h4>System prompt</h4><p class="sp">${esc(s.system_prompt)}</p>` : `<h4>System prompt</h4><p class="sp">none</p>`;
+  return `<div class="panel" id="panel-${n}-${col}" role="region" aria-label="${esc(s.name)} runs for ${esc(c.case_id)}">
+    <div class="ph"><span class="t">${esc(s.name)}</span>
+      <span class="sum">${esc(c.case_id)} · ${cell.passed}/${cell.judged} passed${cell.errors ? ` · ${plural(cell.errors, "error", "errors")}` : ""}</span>
+      <button type="button" class="x" data-close="1" title="Close">Close ✕</button></div>
+    <div class="io"><span>Input: <b>${esc(c.input)}</b></span><span>Expected tools: ${exp}</span></div>
+    <div class="runs">${cell.results.map(runLine).join("")}</div>
+    <div class="foot"><button type="button" class="lnk cfgbtn" aria-expanded="false">show tools &amp; prompt</button>
+      <div class="cfg" hidden>${prompt}<h4>Tools the model saw</h4><ul>${tools}</ul></div></div>
   </div>`;
 }
 
-function draw() {
+// ---------- the dashboard of one batch ----------
+function cellHtml(cell, n, i, sel) {
+  if (!cell.results.length) return `<div class="cell e"><span class="tag">—</span></div>`;
+  return `<button type="button" class="cell ${CLS[cell.word]}${sel ? " sel" : ""}" data-case="${n}" data-col="${i}" aria-expanded="${sel}">
+    <span class="tag">${esc(cell.word)}</span>${cell.judged > 1 ? `<span class="rate">${cell.passed}/${cell.judged}</span>` : ""}<span class="chev" aria-hidden="true">▾</span>
+    ${cell.stats ? `<span class="small">${esc(cell.stats)}</span>` : ""}${cell.errors && cell.judged ? `<span class="small">+${plural(cell.errors, "error", "errors")}</span>` : ""}</button>`;
+}
+function dashboard(b) {
+  const R = b.report;
+  const manyExp = new Set(R.setups.map(s => s.experiment)).size > 1;
+  const cards = R.setups.map(s => `<div class="card">
+      <div class="nm">${esc(s.name)} · ${plural(s.runs, "run", "runs")}</div>
+      <div class="n">${s.passed} / ${s.judged}</div>
+      <div class="kv"><span>Cost per run</span><b>${money(s.cost_per_run)}</b></div>
+      ${s.cost_total == null ? "" : `<div class="tot">total ${money(s.cost_total)}</div>`}
+      <div class="kv"><span>Tokens / run</span><b>${tok(s.tokens_per_run)}</b></div>
+      <div class="kv"><span>Avg time / case</span><b>${secs(s.avg_seconds)}</b></div>
+    </div>`).join("");
   const rows = R.cases.map((c, n) => {
+    const open = state.open && state.open.c === n ? state.open : null;
     const warn = c.input_changed ? `<div class="warn">Warning: this case had a different input in another run</div>` : "";
-    const cells = c.cells.map(cell => `<td><div class="cell ${CLS[cell.word]}"><span class="tag">${cell.word || "—"}</span>${cell.judged > 1 ? `<div class="rate">${cell.passed}/${cell.judged}</div>` : ""}${cell.stats ? `<div class="small">${esc(cell.stats)}</div>` : ""}${cell.errors && cell.judged ? `<div class="small">+${cell.errors} ${cell.errors === 1 ? "error" : "errors"}</div>` : ""}</div></td>`).join("");
-    const open = openCase === String(n);
-    const row = `<tr class="fq${open ? " on" : ""}" data-case="${n}" tabindex="0" role="button">
-      <td class="q"><div class="id">${MANY_EXP ? esc(c.experiment) + " · " : ""}${esc(c.case_id)} · expects ${esc(want(c.expected_tools))}</div>${esc(c.input)}${warn}</td>${cells}</tr>`;
-    return open ? row + `<tr class="openrow"><td colspan="${R.setups.length + 1}">${panel(c)}</td></tr>` : row;
+    const cells = c.cells.map((cell, i) => `<td>${cellHtml(cell, n, i, !!open && open.col === i)}</td>`).join("");
+    let html = `<tr class="${open ? "open" : ""}"><td class="q"><div class="id">${manyExp ? esc(c.experiment) + " · " : ""}${esc(c.case_id)} · expects ${esc(want(c.expected_tools))}</div>${esc(c.input)}${warn}</td>${cells}</tr>`;
+    if (open) html += `<tr class="detail"><td colspan="${R.setups.length + 1}">${panelHtml(c, c.cells[open.col], R.setups[open.col], n, open.col)}</td></tr>`;
+    return html;
   }).join("");
-  document.getElementById("app").innerHTML = `
-    <h1>${esc(R.title)}</h1>
-    <div class="scores">${cards()}</div>
+  return `<div class="runhead"><h2>${esc(b.when)} · ${esc(b.label)}</h2>
+      <span class="meta">${plural(b.models.length, "model", "models")} · ${plural(b.repeats, "repeat", "repeats")} · ${plural(b.cases, "case", "cases")}</span>
+      <span class="meta">${esc(b.last_saved)}</span></div>
+    <div class="cards">${cards}</div>
     <div class="legend">
       <span><span class="tag p">STABLE</span> all runs pass</span>
       <span><span class="tag k">FLAKY</span> some runs pass</span>
       <span><span class="tag f">ALWAYS FAILS</span> no run passes</span>
       <span><span class="tag e">ERROR</span> crashed, not counted</span>
-      <span>Click a row to see the details.</span>
+      <span class="try">Click a cell to see its runs.</span>
     </div>
     <div class="scroll"><table>
-      <thead><tr><th>Case</th>${R.setups.map(s => `<th>${esc(s.name)}<div class="harness">${esc(s.harness)}</div></th>`).join("")}</tr></thead>
+      <thead><tr><th>Case</th>${R.setups.map(s => `<th>${esc(s.name)}<small>${esc(s.harness)}</small></th>`).join("")}</tr></thead>
       <tbody>${rows}</tbody></table></div>`;
 }
 
-function toggle(e) {
-  if (e.target.closest(".openrow")) return;      // clicks inside the panel do nothing
-  const row = e.target.closest("tr.fq");
-  if (!row) return;
-  openCase = openCase === row.dataset.case ? null : row.dataset.case;
-  draw();
+// ---------- the page ----------
+function draw(focusSel) {
+  const b = selected();
+  document.title = `${P.title} · agent eval report`;
+  document.getElementById("app").innerHTML = `<h1>${esc(P.title)}</h1>
+    <div class="split"><nav class="side" aria-label="Runs"><h3>Runs · newest first</h3>${runList(b)}</nav>
+    <div>${dashboard(b)}</div></div>`;
+  if (focusSel) { const el = document.querySelector(focusSel); if (el) el.focus({preventScroll: true}); }
 }
-document.addEventListener("click", toggle);
-document.addEventListener("keydown", e => { if (e.key === "Enter") toggle(e); });
+const cellSel = o => o && `[data-case="${o.c}"][data-col="${o.col}"]`;
+
+document.addEventListener("click", e => {
+  const t = e.target;
+  const box = t.closest("button[data-col]");
+  if (box) {   // same cell -> close; another cell -> switch to it (in this row or another)
+    const c = Number(box.dataset.case), col = Number(box.dataset.col);
+    const same = state.open && state.open.c === c && state.open.col === col;
+    state.open = same ? null : {c, col};
+    draw(cellSel({c, col}));
+    return;
+  }
+  if (t.closest("[data-close]")) { const o = state.open; state.open = null; draw(cellSel(o)); return; }
+  const item = t.closest("[data-batch]");
+  if (item) {
+    state.open = null;
+    const hash = "#batch=" + encodeURIComponent(item.dataset.batch);
+    if (location.hash === hash) draw(); else location.hash = hash;   // hashchange draws
+    return;
+  }
+  const ell = t.closest(".ell");
+  if (ell) {
+    const rest = ell.parentElement.querySelector(".rest");
+    const show = rest.hidden; rest.hidden = !show;
+    ell.textContent = show ? "less" : "…"; ell.setAttribute("aria-expanded", show);
+    return;
+  }
+  const ab = t.closest(".ansbtn");
+  if (ab) {
+    const a = ab.parentElement.querySelector(".ans"); a.hidden = !a.hidden;
+    ab.textContent = a.hidden ? "show answer" : "hide answer"; ab.setAttribute("aria-expanded", !a.hidden);
+    return;
+  }
+  const cb = t.closest(".cfgbtn");
+  if (cb) {
+    const c = cb.parentElement.querySelector(".cfg"); c.hidden = !c.hidden;
+    cb.textContent = c.hidden ? "show tools & prompt" : "hide tools & prompt"; cb.setAttribute("aria-expanded", !c.hidden);
+  }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && state.open) { const o = state.open; state.open = null; draw(cellSel(o)); }
+});
+window.addEventListener("hashchange", () => { state.open = null; draw(`[data-batch="${CSS.escape(selected().id)}"]`); });
 draw();
 </script>
 </body>

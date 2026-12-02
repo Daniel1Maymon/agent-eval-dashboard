@@ -6,8 +6,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from agent_eval_dashboard import cli
-from agent_eval_dashboard.report import build_report, load_runs, render_html
+from agent_eval_dashboard.report import load_runs, render_html
 
 
 def test_t0_console_script_help() -> None:
@@ -46,9 +48,18 @@ def test_t9_cli_no_runs_exits_1_with_message(db: Path, add_run, tmp_path: Path, 
     assert not out.exists()
 
 
+def page_from(db: Path) -> str:
+    """The real page data (build_page), as the -o file and the server make it."""
+    from datetime import UTC, datetime
+
+    from agent_eval_dashboard.report import build_page
+
+    return render_html(build_page(load_runs(db), title="t", now=datetime.now(UTC)))
+
+
 def test_t14_script_tag_in_answer_does_not_break_page(db: Path, add_run) -> None:
     add_run({"c01": "PASS"}, answer="</script><b>boom</b>")
-    page = render_html(build_report(load_runs(db), title="t"))
+    page = page_from(db)
     assert page.count("</script>") == 1
     assert "boom" in page   # the answer is still in the data, not dropped
 
@@ -66,7 +77,7 @@ def test_t17_comment_script_in_user_text_stays_escaped_in_data(db: Path) -> None
              passed=True, reason=f"reason {nasty}", answer=f"answer {nasty}")
     log.close()
 
-    page = render_html(build_report(load_runs(db), title="t"))
+    page = page_from(db)
     template = resources.files("agent_eval_dashboard").joinpath("template.html").read_text(encoding="utf-8")
     before, after = template.split(PLACEHOLDER)
     assert page.startswith(before) and page.endswith(after)
@@ -117,10 +128,13 @@ def test_t52_end_to_end_run_eval_then_command(db: Path, tmp_path: Path) -> None:
         assert text in page
 
 
-def test_t61_old_db_command_exits_1_with_message_no_traceback(old_db: Path, tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize("with_o", [pytest.param(True, id="T61-with-o"),
+                                    pytest.param(False, id="T61-without-o")])
+def test_t61_old_db_command_exits_1_with_message_no_traceback(old_db: Path, tmp_path: Path, capsys,
+                                                              monkeypatch, with_o: bool) -> None:
+    import socketserver
     import sqlite3
-
-    import pytest
+    import webbrowser
 
     conn = sqlite3.connect(old_db)
     conn.executescript("""
@@ -133,9 +147,20 @@ def test_t61_old_db_command_exits_1_with_message_no_traceback(old_db: Path, tmp_
     with pytest.raises(Exception, match="old evals.db, delete it"):
         load_runs(old_db)
 
+    opened: list = []
+    binds: list = []
+    original_bind = socketserver.TCPServer.server_bind
+    monkeypatch.setattr(webbrowser, "open", lambda url, *a, **k: opened.append(url) or True)
+    monkeypatch.setattr(socketserver.TCPServer, "server_bind",
+                        lambda self: binds.append(self) or original_bind(self))
+    monkeypatch.chdir(tmp_path)   # a command without -o must not write into the repo
+
     out = tmp_path / "report.html"
-    assert cli.main([str(old_db), "-o", str(out)]) == 1   # returns, does not raise: no traceback
+    argv = [str(old_db), "-o", str(out)] if with_o else [str(old_db)]
+    assert cli.main(argv) == 1   # returns, does not raise: no traceback
     err = capsys.readouterr().err
     assert "old evals.db, delete it" in err
     assert "Traceback" not in err
     assert not out.exists()
+    assert binds == []     # no port bound
+    assert opened == []    # no browser opened

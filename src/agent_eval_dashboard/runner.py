@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from agent_eval_dashboard.recorder import EvalLog
+from agent_eval_dashboard.recorder import EvalLog, new_id
 
 CASE_KEYS = ("case_id", "input", "expected_tools")
 ASYNC_IN_LOOP = ("run_eval can't run an async agent inside a running event loop (Jupyter); "
@@ -62,7 +62,7 @@ def run_eval(*, experiment: str, label: str, cases: list[dict] | str | Path, age
     try:
         _loop(runner, in_loop, cases, agent, models, repeats, check, counts,
               dict(db=db, experiment=experiment, harness=harness, label=label, tools=tools,
-                   system_prompt=system_prompt))
+                   system_prompt=system_prompt, batch=new_id()))   # one batch per call
     finally:
         runner.close()
 

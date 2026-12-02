@@ -156,3 +156,9 @@ def test_t51_old_db_recorder_stops_and_writes_nothing(old_db: Path) -> None:
                  passed=True, reason="ok")
     assert rows(old_db, "runs") == []
     assert rows(old_db, "cases") == []
+    conn = sqlite3.connect(old_db)
+    run_columns = {r[1] for r in conn.execute("PRAGMA table_info(runs)")}
+    case_columns = {r[1] for r in conn.execute("PRAGMA table_info(cases)")}
+    conn.close()
+    assert "batch_id" not in run_columns     # no column added to an old file
+    assert "saved_at" not in case_columns
