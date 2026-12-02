@@ -5,3 +5,5 @@ uv.lock
 dist/
 *.db
 report.html
+.claude_commit_approved
+.claude_push_approved
