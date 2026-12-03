@@ -32,7 +32,7 @@ agent-eval-dashboard demo
 
 ## Quick start
 
-A full real example, with a Claude Agent SDK agent: [`examples/claude-agent-sdk/`](examples/claude-agent-sdk/).
+A full real example, with a Claude Agent SDK agent: [`examples/claude-agent-sdk/`](https://github.com/Daniel1Maymon/agent-eval-dashboard/blob/main/examples/claude-agent-sdk/).
 
 ### 1. Your cases: `cases.json`
 
@@ -175,144 +175,11 @@ agent-eval-dashboard evals.db
 
 **A batch never mixes with another batch.** So `run_eval(repeats=1)` called 3 times gives 3 entries with `PASS`/`FAIL`, never `FLAKY`. To check stability, use `repeats=3` in one call.
 
-## Architecture
+## More
 
-```text
- src/agent_eval_dashboard/
-   runner.py      run_eval + AgentResult: the loop, timing, crash handling,
-                  cleaning the calls, the built-in check
-   recorder.py    EvalLog: writes runs and cases into evals.db
-   report.py      reads evals.db, groups runs into batches, works out every
-                  word, score and average (all the logic)
-   template.html  the page: plain HTML/CSS/JS, only draws, no logic
-   server.py      the local server: one page at "/", made again on every refresh
-   cli.py         the agent-eval-dashboard command: server, or -o file
-```
-
-**evals.db** has 2 tables:
-
-```text
- runs   (one row per model × repeat)        cases  (one row per case, per run)
- ─────────────────────────────────          ─────────────────────────────────
- run_id      ◀──────────────────────────────  run_id
- batch_id    (one per run_eval call)          case_id, input, expected_tools
- created_at                                   called      (tool calls, JSON)
- experiment, model, label, harness            verdict     PASS / FAIL / ERROR
- system_prompt, tools (JSON)                  reason, answer
-                                              cost_usd, tokens, turns, seconds
-                                              saved_at    (for "last case saved … ago")
-```
-
-**The rules:**
-
-- **Standard library only.** Installing it adds nothing else to your project.
-- **The viewer never writes the file.** It opens `evals.db` read-only.
-- **Localhost only.** The server listens on `127.0.0.1`, serves only `/`, and answers only `GET`.
-- **The page is rebuilt on every refresh.** The server and the `-o` file show the exact same page.
-
-## Your own check
-
-Pass `check=` to decide PASS or FAIL yourself:
-
-```python
-def check(case, result):
-    """case: the case dict, with any extra keys. result: the AgentResult, calls already cleaned."""
-    called = [c["tool"] for c in result.calls]
-    if called != case["expected_tools"]:
-        return False, f"called {called}"
-    if "1003" not in result.answer:
-        return False, "answer has no order number"
-    return True, "right tools, right answer"
-
-run_eval(..., check=check)  # sketch: the other arguments as in Quick start
-```
-
-- It must return `(passed, reason)`: `passed` is `True` or `False`, `reason` is non-empty text.
-- Use it for args, answer text, tool order, cost, or an AI judge.
-- **The built-in check:** PASS when the set of called tool names equals the set of `expected_tools`. Order and duplicates are ignored. It does not look at the answer. Its reason is `All expected tools called`, `No tool needed, none called`, or for a FAIL `Missing tools: …` and/or `Extra tools: …`, one per line. The console prints a reason on one line, with ` · ` between its lines.
-
-## Details for `my_agent`
-
-**Tokens:** count every token read or written.
-- Anthropic: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens + output_tokens`.
-- OpenAI / LangChain: `total_tokens`.
-
-**Turns:** the number of model calls in the case.
-
-**Cost:** shown only when you give it. There is no price table.
-- Claude Agent SDK: `total_cost_usd` from the result message.
-- Others: work it out from tokens and your own prices, as in Quick start.
-
-**Tools:** each item in `tools` needs `name` and `description`. Add `shown_name` when the model sees a different name than the one your code runs.
-
-**The calls get cleaned** before the check and before saving:
-- An `mcp__<server>__` prefix is removed: `mcp__shop__get_order` is saved as `get_order`.
-- Args given as JSON text are parsed: `'{"order_id": "1003"}'` becomes `{"order_id": "1003"}`.
-
-## The other way in: `EvalLog` (your own loop)
-
-Write the loop yourself. You run the agent, time it, and decide PASS or FAIL. One `EvalLog` is one run (one model, one pass over the cases).
-
-```python
-import time
-from agent_eval_dashboard import EvalLog
-
-log = EvalLog(db="evals.db", experiment="exp03-tool-choice", model="claude-haiku-5-5",
-              harness="my-own-loop", label="clear tools",
-              tools=[{"name": "get_order", "description": "Look up one order by its ID."}])
-
-for case in cases:  # sketch: cases and run_my_agent are your own
-    start = time.perf_counter()
-    try:
-        calls, answer = run_my_agent(case["input"])
-        passed = {c["tool"] for c in calls} == set(case["expected_tools"])
-        log.case(case["case_id"], case["input"], case["expected_tools"], calls,
-                 passed=passed, reason="same as expected" if passed else "different tools",
-                 answer=answer, seconds=time.perf_counter() - start)
-    except Exception as e:
-        log.error(case["case_id"], case["input"], case["expected_tools"],
-                  reason=f"{type(e).__name__}: {e}", seconds=time.perf_counter() - start)
-
-log.close()
-```
-
-- `log.case` also takes `cost_usd`, `tokens` and `turns`. All optional.
-- `EvalLog` does not clean the calls. Pass real tool names and args as dicts.
-- A missing or wrong value raises a `ValueError` at once, naming the value.
-- **`batch=`:** each `EvalLog` is its own entry in the run list. To show several as one entry, give them the same text:
-
-  ```python
-  for model in MODELS:
-      log = EvalLog(db="evals.db", ..., model=model, batch="my-batch-1")
-  ```
-
-## FAQ
-
-**What if something goes wrong in `run_eval`?**
-
-| What happens | Result |
-|---|---|
-| A bad case or setting (missing key, duplicate `case_id`, empty `models`, `repeats` below 1) | Stops before any agent call. The message names the case or setting. |
-| `my_agent` raises (for example a network error) | That case is `ERROR`, reason `"ExcType: message"`. The run goes on. |
-| Args text is not valid JSON (the model cut off its output) | That case is `FAIL`, reason `args not valid JSON: ...`. The run goes on. |
-| `my_agent` returns something that is not a valid `AgentResult` | Stops at once. The message names the case. |
-| Your `check` raises | Stops at once. The message names the case. |
-| Every case in a run is `ERROR` | Prints a warning: "check my_agent". |
-| Ctrl+C | Stops. Cases finished so far are kept. |
-
-When a run stops because of a bug in your code, nothing from that run is saved, so a half run never shows up on the page.
-
-**Can I use it in Jupyter?** A normal (sync) agent works. An `async` agent inside an event loop that is already running is not supported yet: `run_eval` raises a clear error.
-
-**My `evals.db` is old.** A file from before tokens, turns and seconds stops with "old evals.db, delete it". There is no migration. A file from before batches still works: its old runs are grouped into batches by experiment + label + harness.
-
-**How do I compare 2 setups of the same model** (for example clear vs vague tool descriptions)? Call `run_eval` twice with 2 labels.
-
-**What is not supported yet?**
-- Grading answer text or an AI judge built in. Do it in your own `check=`.
-- Per-agent detail for multi-agent workflows. A workflow is saved as one run, with all calls in one list.
-- A built-in price table, or ready helpers for each agent framework.
-- Hosting, logins, or history over months. Tools like Langfuse, Braintrust or LangSmith do that.
+- [Your own check, `my_agent` details and `EvalLog` (your own loop)](https://github.com/Daniel1Maymon/agent-eval-dashboard/blob/main/docs/reference.md)
+- [Architecture: the files and how they fit](https://github.com/Daniel1Maymon/agent-eval-dashboard/blob/main/docs/architecture.md)
+- [FAQ](https://github.com/Daniel1Maymon/agent-eval-dashboard/blob/main/docs/faq.md)
 
 ## Run the tests
 
