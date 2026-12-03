@@ -43,7 +43,7 @@ agent-eval-dashboard demo
 
 ## Quick start
 
-A full real example, with a Claude Agent SDK agent: [`examples/claude-agent-sdk/`](https://github.com/Daniel1Maymon/agent-eval-dashboard/blob/main/examples/claude-agent-sdk/).
+Full real examples, the same agent in 3 frameworks: [Claude Agent SDK](https://github.com/Daniel1Maymon/agent-eval-dashboard/blob/main/examples/claude-agent-sdk/), [OpenAI Agents SDK](https://github.com/Daniel1Maymon/agent-eval-dashboard/blob/main/examples/openai-agents-sdk/), [LangGraph](https://github.com/Daniel1Maymon/agent-eval-dashboard/blob/main/examples/langgraph/).
 
 ### 1. Your cases: `cases.json`
 

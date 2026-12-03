@@ -7,3 +7,4 @@ dist/
 report.html
 .claude_commit_approved
 .claude_push_approved
+.env

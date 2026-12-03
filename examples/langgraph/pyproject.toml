@@ -1,0 +1,14 @@
+[project]
+name = "shop-agent-langgraph-example"
+version = "0.1.0"
+description = "A real example: test a LangGraph agent with agent-eval-dashboard."
+requires-python = ">=3.11"
+dependencies = [
+    "agent-eval-dashboard",
+    "langchain",
+    "langchain-openai",
+    "langgraph",
+]
+
+[tool.uv]
+package = false

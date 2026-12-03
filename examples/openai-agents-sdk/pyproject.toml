@@ -1,0 +1,12 @@
+[project]
+name = "shop-agent-openai-example"
+version = "0.1.0"
+description = "A real example: test an OpenAI Agents SDK agent with agent-eval-dashboard."
+requires-python = ">=3.11"
+dependencies = [
+    "agent-eval-dashboard",
+    "openai-agents",
+]
+
+[tool.uv]
+package = false
