@@ -10,7 +10,15 @@ A small, local alternative to the eval parts of promptfoo or Langfuse: no accoun
 
 ![Clicking a FLAKY cell opens a panel with each run: 2 runs pass, 1 run fails with a missing tool](https://raw.githubusercontent.com/Daniel1Maymon/agent-eval-dashboard/main/docs/demo.gif)
 
-Lightweight, local and zero-dependency: only the Python standard library (Python 3.11 or newer). Built for tens of cases, a few models and a few repeats.
+## Features
+
+- **Finds flaky cases:** runs each case several times per model and marks it STABLE, FLAKY or ALWAYS FAILS.
+- **Compares side by side:** models and prompts in columns, with score, cost, tokens and time for each.
+- **Shows why it failed:** click a cell to see every run's tool calls, reason, answer, cost and time.
+- **Checks tool calls for you:** or pass your own check for args, answer text or an AI judge.
+- **Local and zero-dependency:** only the Python standard library (Python 3.11 or newer), one SQLite file, no account, no server.
+
+Built for tens of cases, a few models and a few repeats.
 
 ## Install
 
