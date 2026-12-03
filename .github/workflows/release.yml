@@ -1,0 +1,33 @@
+name: Release
+
+# Runs when a version tag like v0.1.0 is pushed: test, build, then upload to PyPI.
+# PyPI trusts this file (trusted publishing), so no password or token is stored anywhere.
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write   # lets GitHub prove to PyPI that this upload comes from this repo
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Check the tag matches the version in pyproject.toml
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $version in pyproject.toml"
+            exit 1
+          fi
+      - name: Run the tests
+        run: uv run pytest -q
+      - name: Build the package
+        run: uv build
+      - name: Upload to PyPI
+        run: uv publish

@@ -6,22 +6,20 @@ Test your AI agent on a set of cases, many times each, and see on one page
 what passes, what fails, and what is flaky — across models and changes.
 Built-in check: did it call the right tools. Or write your own check.
 
-![The page: the run list on the left, the table of cases × models, and an open panel with one model's runs for one case](docs/screenshot.png)
+![The page: the run list on the left, the table of cases × models, and an open panel with one model's runs for one case](https://raw.githubusercontent.com/Daniel1Maymon/agent-eval-dashboard/main/docs/screenshot.png)
 
 Lightweight, local and zero-dependency: only the Python standard library (Python 3.11 or newer). Built for tens of cases, a few models and a few repeats.
 
 ## Install
 
-It is not on PyPI yet. Install it from GitHub:
-
 ```
-uv add git+https://github.com/Daniel1Maymon/agent-eval-dashboard
+pip install agent-eval-dashboard
 ```
 
-or
+or, in a uv project:
 
 ```
-pip install git+https://github.com/Daniel1Maymon/agent-eval-dashboard
+uv add agent-eval-dashboard
 ```
 
 ## Quick start
@@ -307,7 +305,6 @@ When a run stops because of a bug in your code, nothing from that run is saved, 
 - Per-agent detail for multi-agent workflows. A workflow is saved as one run, with all calls in one list.
 - A built-in price table, or ready helpers for each agent framework.
 - Hosting, logins, or history over months. Tools like Langfuse, Braintrust or LangSmith do that.
-- PyPI. Install from GitHub for now.
 
 ## Run the tests
 

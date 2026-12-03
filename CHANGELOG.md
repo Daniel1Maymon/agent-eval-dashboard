@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0 (2026-12-03)
+
+The first release.
+
+- `run_eval`: run your agent on every case, model and repeat, and save each run to one SQLite file.
+- `EvalLog`: save runs yourself when you do not use `run_eval`.
+- `agent-eval-dashboard evals.db`: a local dashboard with a run list, a grid of cases × models, and STABLE, FLAKY, ALWAYS FAILS or ERROR in each cell.
+- A case panel per cell: each run's tools, answer, reason, tokens, turns and time.
+- `-o report.html`: one offline HTML file instead of a server.
+- No dependencies: only the Python standard library (Python 3.11 or newer).
+- An example with the Claude Agent SDK in `examples/claude-agent-sdk/`.
