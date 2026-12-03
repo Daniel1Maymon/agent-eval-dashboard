@@ -1,6 +1,9 @@
 # agent-eval-dashboard
 
 [![tests](https://github.com/Daniel1Maymon/agent-eval-dashboard/actions/workflows/tests.yml/badge.svg)](https://github.com/Daniel1Maymon/agent-eval-dashboard/actions/workflows/tests.yml)
+[![PyPI](https://img.shields.io/pypi/v/agent-eval-dashboard)](https://pypi.org/project/agent-eval-dashboard/)
+[![Python](https://img.shields.io/pypi/pyversions/agent-eval-dashboard)](https://pypi.org/project/agent-eval-dashboard/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Daniel1Maymon/agent-eval-dashboard/blob/main/LICENSE)
 
 Test your AI agent on a set of cases, many times each, and see on one page
 what passes, what fails, and what is flaky — across models and changes.
