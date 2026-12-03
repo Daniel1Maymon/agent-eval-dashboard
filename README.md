@@ -6,6 +6,8 @@ Test your AI agent on a set of cases, many times each, and see on one page
 what passes, what fails, and what is flaky — across models and changes.
 Built-in check: did it call the right tools. Or write your own check.
 
+A small, local alternative to the eval parts of promptfoo or Langfuse: no account, no server, no setup.
+
 ![Clicking a FLAKY cell opens a panel with each run: 2 runs pass, 1 run fails with a missing tool](https://raw.githubusercontent.com/Daniel1Maymon/agent-eval-dashboard/main/docs/demo.gif)
 
 Lightweight, local and zero-dependency: only the Python standard library (Python 3.11 or newer). Built for tens of cases, a few models and a few repeats.
