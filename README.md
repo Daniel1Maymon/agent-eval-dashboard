@@ -22,6 +22,12 @@ or, in a uv project:
 uv add agent-eval-dashboard
 ```
 
+To see the dashboard right away with made-up runs (no agent and no API key needed):
+
+```
+agent-eval-dashboard demo
+```
+
 ## Quick start
 
 A full real example, with a Claude Agent SDK agent: [`examples/claude-agent-sdk/`](examples/claude-agent-sdk/).

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 (2026-12-03)
+
+- `agent-eval-dashboard demo`: fills a new file with made-up runs and opens the dashboard, so you can see it with no agent and no API key.
+
 ## 0.1.0 (2026-12-03)
 
 The first release.

@@ -164,3 +164,30 @@ def test_t61_old_db_command_exits_1_with_message_no_traceback(old_db: Path, tmp_
     assert not out.exists()
     assert binds == []     # no port bound
     assert opened == []    # no browser opened
+
+
+def test_demo_writes_page_with_every_cell_word(tmp_path: Path) -> None:
+    out = tmp_path / "demo.html"
+    db = tmp_path / "demo.db"
+    assert cli.main(["demo", "--db", str(db), "-o", str(out)]) == 0
+    page = out.read_text(encoding="utf-8")
+    for text in ("claude-haiku-5-5", "claude-sonnet-5-5", "short prompt", "clear prompt",
+                 "FLAKY", "STABLE", "ALWAYS FAILS", "TimeoutError"):
+        assert text in page
+    runs = load_runs(db)
+    assert len(runs) == 12                       # 2 batches x 2 models x 3 repeats
+    assert len({r["batch"] for r in runs}) == 2
+
+
+def test_demo_refuses_a_file_that_exists(tmp_path: Path, capsys) -> None:
+    db = tmp_path / "evals.db"
+    db.write_bytes(b"real data")
+    assert cli.main(["demo", "--db", str(db), "-o", str(tmp_path / "x.html")]) == 1
+    assert "already exists" in capsys.readouterr().err
+    assert db.read_bytes() == b"real data"
+
+
+def test_demo_default_db_is_a_new_temp_file(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["demo", "-o", "demo.html"]) == 0
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["demo.html"]   # nothing else in the folder
