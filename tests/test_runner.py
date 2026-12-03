@@ -153,10 +153,26 @@ def test_t54_progress_line_per_case_and_its_text(db: Path, capsys) -> None:
     assert any(ln.startswith("[claude-haiku-5-5 · run 3/3] ") for ln in progress)
     p = re.escape("[claude-haiku-5-5 · run 1/3] ")
     assert any(re.fullmatch(p + r"c01 PASS \d+\.\d s", ln) for ln in lines), lines
-    assert any(re.fullmatch(p + r"c02 FAIL \d+\.\d s — missing \[cancel_order\], extra \[\]", ln)
+    assert any(re.fullmatch(p + r"c02 FAIL \d+\.\d s — Missing: cancel_order", ln)
                for ln in lines), lines
     assert any(re.fullmatch(p + r"c03 ERROR \d+\.\d s — TimeoutError: read timed out", ln)
                for ln in lines), lines
+
+
+def test_t54b_multi_line_reason_is_one_console_line_but_saved_with_its_line_breaks(db: Path, capsys) -> None:
+    run_eval, AgentResult = api()
+    row = single_case(run_eval, AgentResult, db, ["get_order"], [{"tool": "cancel_order", "args": {}}])
+    assert row["reason"] == "Missing: get_order\nExtra: cancel_order"
+    row_lines = [ln for ln in out_text(capsys).splitlines() if " c01 " in ln]
+    assert len(row_lines) == 1 and row_lines[0].endswith(" — Missing: get_order · Extra: cancel_order"), row_lines
+
+
+def test_t54c_custom_check_multi_line_reason_is_one_console_line(db: Path, capsys) -> None:
+    run_eval, AgentResult = api()
+    row = single_case(run_eval, AgentResult, db, ["get_order"], [], check=lambda case, result: (False, "a\nb"))
+    assert row["reason"] == "a\nb"
+    row_lines = [ln for ln in out_text(capsys).splitlines() if " c01 " in ln]
+    assert len(row_lines) == 1 and row_lines[0].endswith(" — a · b"), row_lines
 
 
 def test_t55_return_value_counts_per_model_and_db_and_prints_one_line_per_model(db: Path, capsys) -> None:
@@ -307,11 +323,14 @@ def test_t36_order_and_duplicates_kept_in_save_but_ignored_by_check(db: Path) ->
 # --- The built-in check --------------------------------------------------------------------
 
 @pytest.mark.parametrize("expected, called, verdict, reason", [
-    pytest.param(["get_order"], ["get_order"], "PASS", "same as expected", id="T37-same"),
-    pytest.param([], [], "PASS", "same as expected", id="T38-no-tool-is-right"),
-    pytest.param(["get_order"], [], "FAIL", "missing [get_order], extra []", id="T39-missing"),
-    pytest.param(["get_order"], ["get_order", "cancel_order"], "FAIL", "missing [], extra [cancel_order]",
+    pytest.param(["get_order"], ["get_order"], "PASS", "All expected tools called", id="T37-same"),
+    pytest.param([], [], "PASS", "No tool needed, none called", id="T38-no-tool-is-right"),
+    pytest.param(["get_order"], [], "FAIL", "Missing: get_order", id="T39-missing"),
+    pytest.param(["get_order"], ["get_order", "cancel_order"], "FAIL", "Extra: cancel_order",
                  id="T40-extra"),
+    pytest.param([], ["x"], "FAIL", "Extra: x", id="T40b-extra-when-none-expected"),
+    pytest.param(["get_order", "a_tool"], ["cancel_order", "b_tool"], "FAIL",
+                 "Missing: a_tool, get_order\nExtra: b_tool, cancel_order", id="T40c-missing-and-extra"),
 ])
 def test_t37_built_in_check(db: Path, expected: list[str], called: list[str], verdict: str, reason: str) -> None:
     run_eval, AgentResult = api()

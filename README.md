@@ -104,7 +104,7 @@ It prints one line per case, then one line per model:
 
 ```text
 [claude-haiku-5-5 · run 1/3] c01 PASS 3.2 s
-[claude-haiku-5-5 · run 1/3] c02 FAIL 2.8 s — missing [], extra [get_order]
+[claude-haiku-5-5 · run 1/3] c02 FAIL 2.8 s — Extra: get_order
 ...
 claude-haiku-5-5: 3 passed, 3 failed, 0 error
 claude-sonnet-5-5: 3 passed, 3 failed, 0 error
@@ -165,7 +165,7 @@ agent-eval-dashboard evals.db
 
 - Under the word: averages, for example `2.0k tok · 1.5 turns · 3.5 s`.
 - Above the table: one card per model with score, cost per run, tokens per run and average time per case.
-- **Click a box** to see the input, the expected tools, and every run of that model: its calls, PASS/FAIL with the reason, cost, tokens, turns, time and answer.
+- **Click a box** to see the input, the expected tools, and every run of that model: its calls (expected tools shown in green), PASS/FAIL with the reason, cost, tokens, turns, time and answer.
 
 **A batch never mixes with another batch.** So `run_eval(repeats=1)` called 3 times gives 3 entries with `PASS`/`FAIL`, never `FLAKY`. To check stability, use `repeats=3` in one call.
 
@@ -223,7 +223,7 @@ run_eval(..., check=check)  # sketch: the other arguments as in Quick start
 
 - It must return `(passed, reason)`: `passed` is `True` or `False`, `reason` is non-empty text.
 - Use it for args, answer text, tool order, cost, or an AI judge.
-- **The built-in check:** PASS when the set of called tool names equals the set of `expected_tools`. Order and duplicates are ignored. It does not look at the answer.
+- **The built-in check:** PASS when the set of called tool names equals the set of `expected_tools`. Order and duplicates are ignored. It does not look at the answer. Its reason is `All expected tools called`, `No tool needed, none called`, or for a FAIL `Missing: …` and/or `Extra: …`, one per line. The console prints a reason on one line, with ` · ` between its lines.
 
 ## Details for `my_agent`
 

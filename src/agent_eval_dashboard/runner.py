@@ -154,7 +154,7 @@ def _run_case(log: EvalLog, case: dict, agent: Callable, model: str, runner: asy
         seconds = time.perf_counter() - start
         reason = f"{type(e).__name__}: {e}"
         log.error(case_id, case["input"], case["expected_tools"], reason=reason, seconds=seconds)
-        print(f"{prefix} {case_id} ERROR {seconds:.1f} s — {reason}")
+        print(f"{prefix} {case_id} ERROR {seconds:.1f} s — {_one_line(reason)}")
         return "ERROR"
     seconds = time.perf_counter() - start
 
@@ -180,8 +180,13 @@ def _run_case(log: EvalLog, case: dict, agent: Callable, model: str, runner: asy
         raise ValueError(f"case {case_id}: {e}") from e
 
     verdict = "PASS" if passed else "FAIL"
-    print(f"{prefix} {case_id} {verdict} {seconds:.1f} s" + ("" if passed else f" — {reason}"))
+    print(f"{prefix} {case_id} {verdict} {seconds:.1f} s" + ("" if passed else f" — {_one_line(reason)}"))
     return verdict
+
+
+def _one_line(reason: str) -> str:
+    """The reason for the console: its line breaks become " · ", so each case stays one line."""
+    return reason.replace("\n", " · ")
 
 
 async def _await(awaitable: Any) -> Any:
@@ -222,6 +227,7 @@ def _builtin_check(case: dict, result: AgentResult) -> tuple[bool, str]:
     called = {c["tool"] for c in result.calls}
     expected = set(case["expected_tools"])
     if called == expected:
-        return True, "same as expected"
+        return True, "All expected tools called" if expected else "No tool needed, none called"
     missing, extra = sorted(expected - called), sorted(called - expected)
-    return False, f"missing [{', '.join(missing)}], extra [{', '.join(extra)}]"
+    lines = [f"Missing: {', '.join(missing)}" if missing else "", f"Extra: {', '.join(extra)}" if extra else ""]
+    return False, "\n".join(line for line in lines if line)

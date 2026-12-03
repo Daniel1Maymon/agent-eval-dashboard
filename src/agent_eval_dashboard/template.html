@@ -59,6 +59,7 @@ td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
 td.q{width:30%;min-width:200px}
 tr.open > td{border-bottom-color:transparent}
 .id{color:var(--faint);font-size:11.5px;font-family:var(--mono)}
+.qi{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .warn{color:var(--flaky);font-size:12px;font-weight:600;margin-top:2px}
 
 /* each cell is its own button */
@@ -88,24 +89,30 @@ tr.detail > td{padding:0 8px 12px;border-bottom:1px solid var(--line)}
 .x{all:unset;cursor:pointer;margin-left:auto;color:var(--mute);font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid var(--line)}
 .x:hover{background:var(--soft);color:var(--ink)}
 .x:focus-visible,.lnk:focus-visible,.ell:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.io{font-size:12.5px;color:var(--mute);margin:4px 0 8px;display:flex;flex-wrap:wrap;column-gap:22px}
+.io{font-size:12.5px;color:var(--mute);margin:4px 0 8px;display:flex;flex-direction:column;row-gap:3px}
 .io b{color:var(--ink);font-weight:500;white-space:pre-wrap}
+.io .inp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.io .inp.full{display:block;-webkit-line-clamp:unset;overflow:visible}
+.io .inpbtn{align-self:flex-start}
+.io .inpbtn[hidden]{display:none}
 .io code{font-family:var(--mono);font-size:12px;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:0 5px}
 .runs{border-top:1px solid var(--line)}
-.rl{display:grid;grid-template-columns:48px minmax(0,1fr) auto auto auto;gap:4px 14px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.rl{display:grid;grid-template-columns:48px auto minmax(0,1fr) auto auto;gap:3px 10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px}
 .rl:last-child{border-bottom:0}
 .rn{color:var(--mute);font-weight:600;white-space:nowrap}
-.calls{font-family:var(--mono);font-size:12px;line-height:1.55;overflow-wrap:break-word}
+.rl .tag{justify-self:start}
+.calls{grid-column:2 / -1;font-family:var(--mono);font-size:12px;line-height:1.55;overflow-wrap:break-word}
+.calls .call{display:flex;gap:6px}
+.calls .no{flex:none;color:var(--faint);font-family:system-ui;min-width:1.4em}
+.calls .cx{min-width:0}
 .calls .kv{white-space:nowrap}
 .calls .fn{color:var(--accent);font-weight:600}
+.calls .fn.ok{color:var(--pass);font-weight:700}
 .calls .ar{color:var(--mute)}
 .calls .st{color:var(--flaky)}
-.calls .arrow{color:var(--faint);padding:0 4px 0 2px;font-family:system-ui;white-space:nowrap}
 .calls .none{color:var(--faint);font-family:system-ui;font-style:italic}
 .ell{all:unset;cursor:pointer;color:var(--accent);font-weight:700;padding:0 3px;border-radius:3px;background:var(--accentbg)}
-.vd{display:flex;gap:7px;align-items:baseline}
-.vd .tag{flex:none}
-.vd .why{color:var(--mute);font-family:var(--mono);font-size:11.5px;overflow-wrap:anywhere}
+.why{color:var(--mute);font-family:var(--mono);font-size:11.5px;overflow-wrap:break-word;white-space:pre-line}
 .nums{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
 .nums b{color:var(--ink);font-weight:600}
 .lnk{all:unset;cursor:pointer;color:var(--accent);font-size:12px;white-space:nowrap}
@@ -119,7 +126,7 @@ tr.detail > td{padding:0 8px 12px;border-bottom:1px solid var(--line)}
 .cfg ul{margin:0;padding-left:0;list-style:none}
 .cfg li{margin:2px 0}
 .cfg li code{font-family:var(--mono);color:var(--accent);font-weight:600;font-size:12px}
-@media(max-width:1000px){.rl{grid-template-columns:48px minmax(0,1fr)}.rl > :nth-child(n+3){grid-column:2}.ans{grid-column:1 / -1}}
+@media(max-width:1000px){.rl{grid-template-columns:48px auto minmax(0,1fr)}.rl .nums,.rl .lnk,.rl .calls,.rl .ans{grid-column:2 / -1}.rl .gap{display:none}.calls .kv{white-space:normal}}
 @media(max-width:700px){.page{padding:12px}th,td{padding:5px 4px}}
 </style>
 </head>
@@ -170,27 +177,28 @@ function argVal(v) {
   return `<span class="st">"<span class="cut">${esc(v.slice(0, LIMIT))}</span><span class="rest" hidden>${esc(v.slice(LIMIT))}</span>`
        + `<button type="button" class="ell" aria-expanded="false" title="Show the full text">…</button>"</span>`;
 }
-function callsHtml(called) {
+function callsHtml(called, expected) {
   if (!called.length) return `<span class="none">no tool called</span>`;
-  return called.map(c => {
+  return called.map((c, i) => {
     const args = c.args && typeof c.args === "object" && !Array.isArray(c.args)
       ? Object.entries(c.args).map(([k, v]) => `<span class="${typeof v === "string" && v.length > LIMIT ? "kl" : "kv"}"><span class="ar">${esc(k)}=</span>${argVal(v)}</span>`).join(`<span class="ar">, </span>`)
       : (c.args == null ? "" : argVal(c.args));
-    return `<span class="call"><span class="fn">${esc(c.tool)}</span><span class="ar">(</span>${args}<span class="ar">)</span></span>`;
-  }).join(`<span class="arrow">&nbsp;→</span> `);
+    return `<div class="call"><span class="no">${i + 1}.</span><span class="cx"><span class="fn${expected.includes(c.tool) ? " ok" : ""}">${esc(c.tool)}</span><span class="ar">(</span>${args}<span class="ar">)</span></span></div>`;
+  }).join("");
 }
-function runLine(r) {
+function runLine(r, expected) {
   const nums = [`<b>${cost(r.cost_usd)}</b>`];
   if (r.tokens != null) nums.push(`${kfmt(r.tokens)} tok`);
   if (r.turns != null) nums.push(plural(Number(r.turns), "turn", "turns"));
   if (r.seconds != null) nums.push(`${r.seconds.toFixed(1)} s`);
   return `<div class="rl" data-run="${r.run_no}" data-verdict="${esc(r.verdict)}">
     <span class="rn">Run ${r.run_no}</span>
-    <span class="calls">${callsHtml(r.called)}</span>
-    <span class="vd"><span class="tag ${CLS[r.verdict]}">${esc(r.verdict)}</span><span class="why">${esc(r.reason)}</span></span>
+    <span class="tag ${CLS[r.verdict]}">${esc(r.verdict)}</span>
+    <span class="why">${esc(r.reason)}</span>
     <span class="nums">${nums.join(" · ")}</span>
-    ${r.answer ? `<button type="button" class="lnk ansbtn" aria-expanded="false">show answer</button>
-    <div class="ans" hidden>${esc(r.answer)}</div>` : "<span></span>"}
+    ${r.answer ? `<button type="button" class="lnk ansbtn" aria-expanded="false">show answer</button>` : `<span class="gap"></span>`}
+    <div class="calls">${callsHtml(r.called, expected)}</div>
+    ${r.answer ? `<div class="ans" hidden>${esc(r.answer)}</div>` : ""}
   </div>`;
 }
 function panelHtml(c, cell, s, n, col) {
@@ -201,8 +209,8 @@ function panelHtml(c, cell, s, n, col) {
     <div class="ph"><span class="t">${esc(s.name)}</span>
       <span class="sum">${esc(c.case_id)} · ${cell.passed}/${cell.judged} passed${cell.errors ? ` · ${plural(cell.errors, "error", "errors")}` : ""}</span>
       <button type="button" class="x" data-close="1" title="Close">Close ✕</button></div>
-    <div class="io"><span>Input: <b>${esc(c.input)}</b></span><span>Expected tools: ${exp}</span></div>
-    <div class="runs">${cell.results.map(runLine).join("")}</div>
+    <div class="io"><span class="inp">Input: <b>${esc(c.input)}</b></span><button type="button" class="lnk inpbtn" aria-expanded="false" hidden>show full input</button><span>Expected tools: ${exp}</span></div>
+    <div class="runs">${cell.results.map(r => runLine(r, c.expected_tools)).join("")}</div>
     <div class="foot"><button type="button" class="lnk cfgbtn" aria-expanded="false">show tools &amp; prompt</button>
       <div class="cfg" hidden>${prompt}<h4>Tools the model saw</h4><ul>${tools}</ul></div></div>
   </div>`;
@@ -230,7 +238,7 @@ function dashboard(b) {
     const open = state.open && state.open.c === n ? state.open : null;
     const warn = c.input_changed ? `<div class="warn">Warning: this case had a different input in another run</div>` : "";
     const cells = c.cells.map((cell, i) => `<td>${cellHtml(cell, n, i, !!open && open.col === i)}</td>`).join("");
-    let html = `<tr class="${open ? "open" : ""}"><td class="q"><div class="id">${manyExp ? esc(c.experiment) + " · " : ""}${esc(c.case_id)} · expects ${esc(want(c.expected_tools))}</div>${esc(c.input)}${warn}</td>${cells}</tr>`;
+    let html = `<tr class="${open ? "open" : ""}"><td class="q"><div class="id">${manyExp ? esc(c.experiment) + " · " : ""}${esc(c.case_id)} · expects ${esc(want(c.expected_tools))}</div><div class="qi" title="${esc(c.input)}">${esc(c.input)}</div>${warn}</td>${cells}</tr>`;
     if (open) html += `<tr class="detail"><td colspan="${R.setups.length + 1}">${panelHtml(c, c.cells[open.col], R.setups[open.col], n, open.col)}</td></tr>`;
     return html;
   }).join("");
@@ -257,6 +265,9 @@ function draw(focusSel) {
   document.getElementById("app").innerHTML = `<h1>${esc(P.title)}</h1>
     <div class="split"><nav class="side" aria-label="Runs"><h3>Runs · newest first</h3>${runList(b)}</nav>
     <div>${dashboard(b)}</div></div>`;
+  // show "show full input" only when the panel's input is really cut at 4 lines
+  const inp = document.querySelector(".io .inp");
+  if (inp && inp.scrollHeight > inp.clientHeight + 1) inp.parentElement.querySelector(".inpbtn").hidden = false;
   if (focusSel) { const el = document.querySelector(focusSel); if (el) el.focus({preventScroll: true}); }
 }
 const cellSel = o => o && `[data-case="${o.c}"][data-col="${o.col}"]`;
@@ -290,6 +301,12 @@ document.addEventListener("click", e => {
   if (ab) {
     const a = ab.parentElement.querySelector(".ans"); a.hidden = !a.hidden;
     ab.textContent = a.hidden ? "show answer" : "hide answer"; ab.setAttribute("aria-expanded", !a.hidden);
+    return;
+  }
+  const ib = t.closest(".inpbtn");
+  if (ib) {
+    const inp = ib.parentElement.querySelector(".inp"); const full = inp.classList.toggle("full");
+    ib.textContent = full ? "show less" : "show full input"; ib.setAttribute("aria-expanded", full);
     return;
   }
   const cb = t.closest(".cfgbtn");
