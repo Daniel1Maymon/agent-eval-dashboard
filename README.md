@@ -1,12 +1,14 @@
 # agent-eval-dashboard
 
+[![tests](https://github.com/Daniel1Maymon/agent-eval-dashboard/actions/workflows/tests.yml/badge.svg)](https://github.com/Daniel1Maymon/agent-eval-dashboard/actions/workflows/tests.yml)
+
 Test your AI agent on a set of cases, many times each, and see on one page
 what passes, what fails, and what is flaky — across models and changes.
 Built-in check: did it call the right tools. Or write your own check.
 
 ![The page: the run list on the left, the table of cases × models, and an open panel with one model's runs for one case](docs/screenshot.png)
 
-It uses only the Python standard library (Python 3.11 or newer). It is a learning tool for a small lab (tens of cases, a few models, a few repeats), not a production product.
+Lightweight, local and zero-dependency: only the Python standard library (Python 3.11 or newer). Built for tens of cases, a few models and a few repeats.
 
 ## Install
 
@@ -23,6 +25,8 @@ pip install git+https://github.com/Daniel1Maymon/agent-eval-dashboard
 ```
 
 ## Quick start
+
+A full real example, with a Claude Agent SDK agent: [`examples/claude-agent-sdk/`](examples/claude-agent-sdk/).
 
 ### 1. Your cases: `cases.json`
 

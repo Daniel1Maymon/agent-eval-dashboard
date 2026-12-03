@@ -1,0 +1,15 @@
+[project]
+name = "shop-agent-example"
+version = "0.1.0"
+description = "A real example: test a Claude Agent SDK agent with agent-eval-dashboard."
+requires-python = ">=3.11"
+dependencies = [
+    "agent-eval-dashboard",
+    "claude-agent-sdk",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+agent-eval-dashboard = { git = "https://github.com/Daniel1Maymon/agent-eval-dashboard" }
