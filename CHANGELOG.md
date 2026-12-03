@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 (2026-12-03)
+
+No code changes.
+
+- The PyPI page gets the new README (Features list, demo GIF, docs/ links) and the supported Python versions.
+- Examples for the OpenAI Agents SDK and LangGraph, next to the Claude Agent SDK one.
+
 ## 0.2.0 (2026-12-03)
 
 - `agent-eval-dashboard demo`: fills a new file with made-up runs and opens the dashboard, so you can see it with no agent and no API key.
