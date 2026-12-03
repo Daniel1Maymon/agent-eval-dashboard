@@ -6,7 +6,7 @@ Test your AI agent on a set of cases, many times each, and see on one page
 what passes, what fails, and what is flaky — across models and changes.
 Built-in check: did it call the right tools. Or write your own check.
 
-![The page: the run list on the left, the table of cases × models, and an open panel with one model's runs for one case](https://raw.githubusercontent.com/Daniel1Maymon/agent-eval-dashboard/main/docs/screenshot.png)
+![Clicking a FLAKY cell opens a panel with each run: 2 runs pass, 1 run fails with a missing tool](https://raw.githubusercontent.com/Daniel1Maymon/agent-eval-dashboard/main/docs/demo.gif)
 
 Lightweight, local and zero-dependency: only the Python standard library (Python 3.11 or newer). Built for tens of cases, a few models and a few repeats.
 
