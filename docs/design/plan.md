@@ -31,7 +31,7 @@ The detailed steps below are for the builder agents.
 
 **Tech stack:** Python 3.13, standard library only (`sqlite3`, `json`, `argparse`, `importlib.resources`), `uv`, `pytest`.
 
-Design: `agent-eval-dashboard/specs/design.md`. Read it once before Task 1.
+Design: `agent-eval-dashboard/docs/design/design.md`. Read it once before Task 1.
 
 ---
 
@@ -230,7 +230,7 @@ report.html
 ```markdown
 # agent-eval-dashboard
 
-Turns agent test results into one HTML page. See `specs/design.md`.
+Turns agent test results into one HTML page. See `docs/design/design.md`.
 ```
 
 `src/agent_eval_dashboard/__init__.py` (empty for now, Task 2 adds the export):

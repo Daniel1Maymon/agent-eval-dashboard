@@ -910,7 +910,7 @@ Each line: what we do → what we expect. Every test function name starts with i
 agent-eval-dashboard/
 ├── pyproject.toml            # adds the "agent-eval-dashboard" command; Python >=3.11
 ├── README.md                 # the 4 steps from section 4, both ways in
-├── specs/
+├── docs/design/
 │   └── design.md             # this file
 ├── src/agent_eval_dashboard/
 │   ├── __init__.py           # exports run_eval, AgentResult, EvalLog
