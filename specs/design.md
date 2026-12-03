@@ -141,7 +141,7 @@ run_eval(
 
 ```
 [claude-haiku-5-5 · run 1/3] c01 PASS 3.2 s
-[claude-haiku-5-5 · run 1/3] c02 FAIL 2.8 s — Missing: get_order
+[claude-haiku-5-5 · run 1/3] c02 FAIL 2.8 s — Missing tools: [get_order]
 [claude-haiku-5-5 · run 1/3] c03 ERROR 0.4 s — TimeoutError: read timed out
 ```
 
@@ -385,7 +385,7 @@ Before the check and before saving, the library cleans each call:
 - **Reasons:**
   - PASS, expected tools not empty: `All expected tools called`.
   - PASS, expected `[]` and nothing called: `No tool needed, none called`.
-  - FAIL: `Missing: get_order` and/or `Extra: cancel_order`, one label per line (joined with `\n`; a label with nothing in it is left out). Tools are sorted, several joined with `, `. Example: `Missing: get_order\nExtra: cancel_order`.
+  - FAIL: `Missing tools: [get_order]` and/or `Extra tools: [cancel_order]`, one label per line (joined with `\n`; a label with nothing in it is left out). Tools are sorted, several joined with `, `. Example: `Missing tools: [get_order]\nExtra tools: [cancel_order]`.
   - The saved reason keeps the `\n`. The progress line prints it on one line, with ` · ` in place of each `\n` (the same for a reason from your own check). The page shows the line breaks.
 
 **Your own check:** pass `check=fn`.
@@ -656,7 +656,8 @@ Under the word, a cell shows **averages** of tokens, turns and time:
 - The panel shows **only that column's runs** (that model + label) for that case.
 - Click another cell in the same row → the panel switches to that column.
 - Click the same cell again → the panel closes.
-- Opening a panel in another row closes the open one.
+- Each row has its own panel. Opening a panel in another row keeps the open ones open, so nothing above the clicked cell moves. Close ✕ closes only that row's panel; Escape closes the panel of the row that has focus (else the last one opened).
+- Choosing another run in the left list closes all panels. The open panels are not stored in the URL hash.
 - Clicking the case text (the first column) does nothing.
 - The case text in the first column shows at most 2 lines, cut with `…`. Hover it to see the full input. The case id line and the warning are never cut.
 - The legend says `Click a cell to see its runs.` (it used to say "Click a row").
@@ -668,8 +669,10 @@ The panel shows, in this order:
    - A long input shows at most 4 lines, cut with `…`. A "show full input" link appears under it only when the text is really cut; it opens the rest and becomes "show less". Line breaks in the input are kept. The link closes again when the panel redraws.
 3. **Expected tools**, on the line below the input.
 4. **One block per run** of that setup. Each block has:
-   - **A top line:** `Run n`, PASS / FAIL / ERROR with the reason (its line breaks shown, so `Missing:` and `Extra:` sit on two lines), the cost, the tokens, turns and seconds of that run (not averages), and a closed "show answer" link on the right.
-   - **Below it, one line per tool call**, numbered `1.`, `2.`, with its args, indented under the verdict. A run with no calls shows `no tool called`. A call to one of the expected tools has its tool name in green bold.
+   - **A top line:** `Run n`, PASS / FAIL / ERROR, the cost, the tokens, turns and seconds of that run (not averages), and a closed "show answer" link on the right.
+   - **Below it, the reason** (PASS, FAIL and ERROR alike), indented under the verdict, in the same column as the calls. Its line breaks are shown, so `Missing tools:` and `Extra tools:` sit on two lines.
+   - **Below the reason, one line per tool call**, numbered `1.`, `2.`, with its args, indented under the verdict. A run with no calls shows `no tool called`. A call to one of the expected tools has its tool name in green bold.
+   - On a narrow screen (under 1000px) the top line keeps `Run n` and the verdict; the reason comes next, then the numbers and the "show answer" link each on their own line, then the calls.
    - Text args longer than 60 characters are cut, with a `…` that opens the rest.
 5. **A closed "show tools & prompt" link.** Open it to see that setup's system prompt and each tool's name, shown name and description.
    - **Why closed:** it is the same text on every panel. In Exp 03 it still matters (clear vs vague), so it is one click away.
@@ -768,7 +771,7 @@ Each line: what we do → what we expect.
   - **T25** A normal (sync) fake agent → every case is saved.
 - **T26** An `async` fake agent → it runs through `asyncio`, and every case is saved.
 - **T54** Progress lines → one line per case (4 cases print 4 lines). PASS prints `[claude-haiku-5-5 · run 1/3] c01 PASS 3.2 s`. FAIL adds ` — <reason>`. ERROR adds ` — <ExcType: msg>`. (T27 folded in.)
-- **T54b** A two-line built-in reason → saved as `Missing: get_order\nExtra: cancel_order`, printed on one line as `— Missing: get_order · Extra: cancel_order`.
+- **T54b** A two-line built-in reason → saved as `Missing tools: [get_order]\nExtra tools: [cancel_order]`, printed on one line as `— Missing tools: [get_order] · Extra tools: [cancel_order]`.
 - **T54c** A custom check's reason `a\nb` → saved as is, printed on one line as `— a · b`.
 - **T55** The return value → `{"db": path, "models": {model: {"passed", "failed", "error"}}}` with the right counts. One line per model is printed at the end.
 - **T56** A case uses `question` instead of `input` → the run stops before any agent call (the fake agent is never called). The message names the case and `input`. Nothing from that run is saved: no `runs` row, no `cases` rows.
@@ -791,10 +794,10 @@ Each line: what we do → what we expect.
 - **T37** Built-in check reasons:
   - **T37** Called = expected → PASS, reason `All expected tools called`.
   - **T38** Expected `[]` and called `[]` → PASS, reason `No tool needed, none called`.
-  - **T39** Expected `[get_order]`, called `[]` → FAIL, reason `Missing: get_order`.
-  - **T40** Expected `[get_order]`, called `[get_order, cancel_order]` → FAIL, reason `Extra: cancel_order`.
-  - **T40b** Expected `[]`, called `[x]` → FAIL, reason `Extra: x`.
-  - **T40c** Both missing and extra tools → FAIL, two-line reason `Missing: a_tool, get_order\nExtra: b_tool, cancel_order`.
+  - **T39** Expected `[get_order]`, called `[]` → FAIL, reason `Missing tools: [get_order]`.
+  - **T40** Expected `[get_order]`, called `[get_order, cancel_order]` → FAIL, reason `Extra tools: [cancel_order]`.
+  - **T40b** Expected `[]`, called `[x]` → FAIL, reason `Extra tools: [x]`.
+  - **T40c** Both missing and extra tools → FAIL, two-line reason `Missing tools: [a_tool, get_order]\nExtra tools: [b_tool, cancel_order]`.
 - **T42** `check=fn` that returns `(False, "wrong args")` → the case is FAIL with reason `wrong args`. `fn` gets the **cleaned** calls: prefix stripped, args parsed into a dict.
 
 **Tokens, turns, time: saving**

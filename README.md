@@ -104,7 +104,7 @@ It prints one line per case, then one line per model:
 
 ```text
 [claude-haiku-5-5 · run 1/3] c01 PASS 3.2 s
-[claude-haiku-5-5 · run 1/3] c02 FAIL 2.8 s — Extra: get_order
+[claude-haiku-5-5 · run 1/3] c02 FAIL 2.8 s — Extra tools: [get_order]
 ...
 claude-haiku-5-5: 3 passed, 3 failed, 0 error
 claude-sonnet-5-5: 3 passed, 3 failed, 0 error
@@ -223,7 +223,7 @@ run_eval(..., check=check)  # sketch: the other arguments as in Quick start
 
 - It must return `(passed, reason)`: `passed` is `True` or `False`, `reason` is non-empty text.
 - Use it for args, answer text, tool order, cost, or an AI judge.
-- **The built-in check:** PASS when the set of called tool names equals the set of `expected_tools`. Order and duplicates are ignored. It does not look at the answer. Its reason is `All expected tools called`, `No tool needed, none called`, or for a FAIL `Missing: …` and/or `Extra: …`, one per line. The console prints a reason on one line, with ` · ` between its lines.
+- **The built-in check:** PASS when the set of called tool names equals the set of `expected_tools`. Order and duplicates are ignored. It does not look at the answer. Its reason is `All expected tools called`, `No tool needed, none called`, or for a FAIL `Missing tools: …` and/or `Extra tools: …`, one per line. The console prints a reason on one line, with ` · ` between its lines.
 
 ## Details for `my_agent`
 

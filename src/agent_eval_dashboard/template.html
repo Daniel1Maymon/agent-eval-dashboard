@@ -112,6 +112,8 @@ tr.detail > td{padding:0 8px 12px;border-bottom:1px solid var(--line)}
 .calls .st{color:var(--flaky)}
 .calls .none{color:var(--faint);font-family:system-ui;font-style:italic}
 .ell{all:unset;cursor:pointer;color:var(--accent);font-weight:700;padding:0 3px;border-radius:3px;background:var(--accentbg)}
+.rl .nums{grid-column:4}
+.rl .why{grid-column:2 / -1}
 .why{color:var(--mute);font-family:var(--mono);font-size:11.5px;overflow-wrap:break-word;white-space:pre-line}
 .nums{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
 .nums b{color:var(--ink);font-weight:600}
@@ -126,7 +128,7 @@ tr.detail > td{padding:0 8px 12px;border-bottom:1px solid var(--line)}
 .cfg ul{margin:0;padding-left:0;list-style:none}
 .cfg li{margin:2px 0}
 .cfg li code{font-family:var(--mono);color:var(--accent);font-weight:600;font-size:12px}
-@media(max-width:1000px){.rl{grid-template-columns:48px auto minmax(0,1fr)}.rl .nums,.rl .lnk,.rl .calls,.rl .ans{grid-column:2 / -1}.rl .gap{display:none}.calls .kv{white-space:normal}}
+@media(max-width:1000px){.rl{grid-template-columns:48px auto minmax(0,1fr)}.rl .nums,.rl .lnk,.rl .calls,.rl .ans{grid-column:2 / -1}.rl .gap{display:none}.rl .nums,.rl .lnk,.rl .calls,.rl .ans{order:1}.calls .kv{white-space:normal}}
 @media(max-width:700px){.page{padding:12px}th,td{padding:5px 4px}}
 </style>
 </head>
@@ -145,8 +147,9 @@ const want = t => t.length ? t.join(", ") : "no tool";
 const CLS = {PASS: "p", STABLE: "p", FAIL: "f", "ALWAYS FAILS": "f", FLAKY: "k", ERROR: "e", "": "e"};
 
 // The selected batch lives in the URL hash (#batch=<id>), so a refresh keeps it.
-// open = the open panel: {c: row index in report.cases, col: column index in report.setups}.
-const state = {open: null};
+// open = the open panels, one per row at most: row index in report.cases -> column index in report.setups.
+// The open panels are not kept in the URL hash; a refresh or a run switch closes them all.
+const state = {open: new Map()};
 function hashBatch() {
   return new URLSearchParams(location.hash.slice(1)).get("batch");
 }
@@ -194,9 +197,9 @@ function runLine(r, expected) {
   return `<div class="rl" data-run="${r.run_no}" data-verdict="${esc(r.verdict)}">
     <span class="rn">Run ${r.run_no}</span>
     <span class="tag ${CLS[r.verdict]}">${esc(r.verdict)}</span>
-    <span class="why">${esc(r.reason)}</span>
     <span class="nums">${nums.join(" · ")}</span>
     ${r.answer ? `<button type="button" class="lnk ansbtn" aria-expanded="false">show answer</button>` : `<span class="gap"></span>`}
+    <span class="why">${esc(r.reason)}</span>
     <div class="calls">${callsHtml(r.called, expected)}</div>
     ${r.answer ? `<div class="ans" hidden>${esc(r.answer)}</div>` : ""}
   </div>`;
@@ -235,7 +238,8 @@ function dashboard(b) {
       <div class="kv"><span>Avg time / case</span><b>${secs(s.avg_seconds)}</b></div>
     </div>`).join("");
   const rows = R.cases.map((c, n) => {
-    const open = state.open && state.open.c === n ? state.open : null;
+    const col = state.open.has(n) ? state.open.get(n) : null;
+    const open = col === null ? null : {c: n, col};
     const warn = c.input_changed ? `<div class="warn">Warning: this case had a different input in another run</div>` : "";
     const cells = c.cells.map((cell, i) => `<td>${cellHtml(cell, n, i, !!open && open.col === i)}</td>`).join("");
     let html = `<tr class="${open ? "open" : ""}"><td class="q"><div class="id">${manyExp ? esc(c.experiment) + " · " : ""}${esc(c.case_id)} · expects ${esc(want(c.expected_tools))}</div><div class="qi" title="${esc(c.input)}">${esc(c.input)}</div>${warn}</td>${cells}</tr>`;
@@ -265,9 +269,10 @@ function draw(focusSel) {
   document.getElementById("app").innerHTML = `<h1>${esc(P.title)}</h1>
     <div class="split"><nav class="side" aria-label="Runs"><h3>Runs · newest first</h3>${runList(b)}</nav>
     <div>${dashboard(b)}</div></div>`;
-  // show "show full input" only when the panel's input is really cut at 4 lines
-  const inp = document.querySelector(".io .inp");
-  if (inp && inp.scrollHeight > inp.clientHeight + 1) inp.parentElement.querySelector(".inpbtn").hidden = false;
+  // show "show full input" only when a panel's input is really cut at 4 lines
+  document.querySelectorAll(".io .inp").forEach(inp => {
+    if (inp.scrollHeight > inp.clientHeight + 1) inp.parentElement.querySelector(".inpbtn").hidden = false;
+  });
   if (focusSel) { const el = document.querySelector(focusSel); if (el) el.focus({preventScroll: true}); }
 }
 const cellSel = o => o && `[data-case="${o.c}"][data-col="${o.col}"]`;
@@ -275,17 +280,19 @@ const cellSel = o => o && `[data-case="${o.c}"][data-col="${o.col}"]`;
 document.addEventListener("click", e => {
   const t = e.target;
   const box = t.closest("button[data-col]");
-  if (box) {   // same cell -> close; another cell -> switch to it (in this row or another)
+  if (box) {   // same cell -> close its row's panel; another cell -> open or switch its row's panel; other rows stay
     const c = Number(box.dataset.case), col = Number(box.dataset.col);
-    const same = state.open && state.open.c === c && state.open.col === col;
-    state.open = same ? null : {c, col};
+    const same = state.open.get(c) === col;
+    state.open.delete(c);   // delete first so the Map order stays "last opened last"
+    if (!same) state.open.set(c, col);
     draw(cellSel({c, col}));
     return;
   }
-  if (t.closest("[data-close]")) { const o = state.open; state.open = null; draw(cellSel(o)); return; }
+  const x = t.closest("[data-close]");
+  if (x) { closeRow(Number(x.closest("tr.detail").previousElementSibling.querySelector("button[data-col]").dataset.case)); return; }
   const item = t.closest("[data-batch]");
   if (item) {
-    state.open = null;
+    state.open.clear();
     const hash = "#batch=" + encodeURIComponent(item.dataset.batch);
     if (location.hash === hash) draw(); else location.hash = hash;   // hashchange draws
     return;
@@ -315,10 +322,22 @@ document.addEventListener("click", e => {
     cb.textContent = c.hidden ? "show tools & prompt" : "hide tools & prompt"; cb.setAttribute("aria-expanded", !c.hidden);
   }
 });
+// close one row's panel and put focus back on its cell
+function closeRow(c) {
+  const col = state.open.get(c);
+  state.open.delete(c);
+  draw(cellSel({c, col}));
+}
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && state.open) { const o = state.open; state.open = null; draw(cellSel(o)); }
+  if (e.key !== "Escape" || !state.open.size) return;
+  // Escape closes the panel of the row that has focus (its cell or inside its panel), else the last one opened
+  const a = document.activeElement;
+  const det = a && a.closest && a.closest("tr.detail");
+  const cell = det ? det.previousElementSibling.querySelector("button[data-col]") : a && a.closest && a.closest("button[data-col]");
+  const c = cell && state.open.has(Number(cell.dataset.case)) ? Number(cell.dataset.case) : [...state.open.keys()].pop();
+  closeRow(c);
 });
-window.addEventListener("hashchange", () => { state.open = null; draw(`[data-batch="${CSS.escape(selected().id)}"]`); });
+window.addEventListener("hashchange", () => { state.open.clear(); draw(`[data-batch="${CSS.escape(selected().id)}"]`); });
 draw();
 </script>
 </body>

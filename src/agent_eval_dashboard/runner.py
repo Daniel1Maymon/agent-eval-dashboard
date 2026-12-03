@@ -229,5 +229,5 @@ def _builtin_check(case: dict, result: AgentResult) -> tuple[bool, str]:
     if called == expected:
         return True, "All expected tools called" if expected else "No tool needed, none called"
     missing, extra = sorted(expected - called), sorted(called - expected)
-    lines = [f"Missing: {', '.join(missing)}" if missing else "", f"Extra: {', '.join(extra)}" if extra else ""]
+    lines = [f"Missing tools: [{', '.join(missing)}]" if missing else "", f"Extra tools: [{', '.join(extra)}]" if extra else ""]
     return False, "\n".join(line for line in lines if line)

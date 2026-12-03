@@ -447,10 +447,10 @@ PROBE = """<script>
   const look = () => { maxImg = Math.max(maxImg, document.querySelectorAll("img").length); };
   for (const b of P.batches) {
     history.replaceState(null, "", "#batch=" + encodeURIComponent(b.id));
-    state.open = null; draw(); look();
+    state.open.clear(); draw(); look();
     const n = document.querySelectorAll("button[data-col]").length;
     for (let i = 0; i < n; i++) {
-      state.open = null; draw();
+      state.open.clear(); draw();
       document.querySelectorAll("button[data-col]")[i].click();
       panels += document.querySelectorAll(".panel").length;
       document.querySelectorAll(".ansbtn, .cfgbtn, .ell").forEach(x => x.click());
