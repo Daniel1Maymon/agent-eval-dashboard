@@ -1,7 +1,7 @@
 [project]
 name = "agent-eval-dashboard"
 version = "0.1.0"
-description = "Turn agent eval results into one HTML page that compares models."
+description = "Test your AI agent on many cases, models and repeats, and see what passes, fails or is flaky on a local dashboard."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
