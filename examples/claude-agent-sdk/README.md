@@ -24,7 +24,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 uv run python eval.py
 ```
 
-`uv run` installs `claude-agent-sdk` and `agent-eval-dashboard` (from GitHub) for this folder only.
+`uv run` installs `claude-agent-sdk` and `agent-eval-dashboard` for this folder only.
 
 It prints one line per case, then a summary. Then open the page:
 
