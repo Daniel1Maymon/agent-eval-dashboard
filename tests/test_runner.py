@@ -320,6 +320,48 @@ def test_t36_order_and_duplicates_kept_in_save_but_ignored_by_check(db: Path) ->
     assert row["verdict"] == "PASS"                                  # was T41
 
 
+
+def test_t36b_tool_result_and_error_saved_and_given_to_check(db: Path) -> None:
+    run_eval, AgentResult = api()
+    got: list = []
+
+    def my_check(case, result):
+        got.append(result.calls)
+        return True, "ok"
+
+    calls = [{"tool": "get_order", "args": {"order_id": "1003"}, "result": {"status": "shipped"}},
+             {"tool": "search_help", "args": {"query": "returns"}, "result": {"error": "down"}, "error": True}]
+    row = single_case(run_eval, AgentResult, db, ["get_order", "search_help"], calls, check=my_check)
+    assert json.loads(row["called"]) == calls
+    assert got == [calls]
+
+
+def test_t36c_no_result_saves_no_result_key(db: Path) -> None:
+    run_eval, AgentResult = api()
+    row = single_case(run_eval, AgentResult, db, ["get_order"],
+                      [{"tool": "get_order", "args": {}, "error": False}])
+    assert json.loads(row["called"]) == [{"tool": "get_order", "args": {}}]
+
+
+def test_t36d_result_that_is_not_json_saved_as_text(db: Path) -> None:
+    run_eval, AgentResult = api()
+    row = single_case(run_eval, AgentResult, db, ["get_order"],
+                      [{"tool": "get_order", "args": {}, "result": {"when": Path("a/b")}}])
+    assert json.loads(row["called"])[0]["result"] == {"when": "a/b"}
+
+
+def test_t36e_long_result_cut_and_its_full_size_saved(db: Path) -> None:
+    from agent_eval_dashboard.runner import RESULT_LIMIT
+
+    run_eval, AgentResult = api()
+    big = "é" * RESULT_LIMIT   # 2 bytes each: twice the limit
+    row = single_case(run_eval, AgentResult, db, ["get_order"],
+                      [{"tool": "get_order", "args": {}, "result": big}])
+    saved = json.loads(row["called"])[0]
+    assert saved["result_bytes"] == len(json.dumps(big, ensure_ascii=False).encode("utf-8"))
+    assert len(saved["result"].encode("utf-8")) <= RESULT_LIMIT
+    assert json.dumps(big, ensure_ascii=False).startswith(saved["result"])
+
 # --- The built-in check --------------------------------------------------------------------
 
 @pytest.mark.parametrize("expected, called, verdict, reason", [

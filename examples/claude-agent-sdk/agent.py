@@ -31,20 +31,20 @@ HELP = [
 ]
 
 
-def build_tools(on_call: Callable[[str, dict], None]) -> list:
-    """The agent's tools. on_call(name, args) runs each time a tool really runs."""
+def build_tools(on_call: Callable[[str, dict, Any], None]) -> list:
+    """The agent's tools. on_call(name, args, result) runs each time a tool really runs."""
 
     @tool("get_order", TOOLS[0]["description"], {"order_id": str})
     async def get_order(args: dict[str, Any]) -> dict[str, Any]:
-        on_call("get_order", args)
         order = ORDERS.get(str(args["order_id"]), "not found")
+        on_call("get_order", args, order)
         return {"content": [{"type": "text", "text": json.dumps(order)}]}
 
     @tool("search_help", TOOLS[1]["description"], {"query": str})
     async def search_help(args: dict[str, Any]) -> dict[str, Any]:
-        on_call("search_help", args)
         words = str(args["query"]).lower()
         matches = [a for a in HELP if any(k in words for k in a["keywords"])]
+        on_call("search_help", args, matches)
         return {"content": [{"type": "text", "text": json.dumps(matches)}]}
 
     return [get_order, search_help]

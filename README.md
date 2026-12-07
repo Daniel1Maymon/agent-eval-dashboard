@@ -18,6 +18,7 @@ A small, local alternative to the eval parts of promptfoo or Langfuse: no accoun
 - **Finds flaky cases:** runs each case several times per model and marks it STABLE, FLAKY or ALWAYS FAILS.
 - **Compares side by side:** models and prompts in columns, with score, cost, tokens and time for each.
 - **Shows why it failed:** click a cell to see every run's tool calls, reason, answer, cost and time.
+- **Compares 2 cells:** tick `compare` under 2 cells to see their runs next to each other, marked A and B.
 - **Checks tool calls for you:** or pass your own check for args, answer text or an AI judge.
 - **Local and zero-dependency:** only the Python standard library (Python 3.11 or newer), one SQLite file, no account, no server.
 
@@ -77,6 +78,13 @@ def my_agent(input, model):
         # prices in $ per million tokens; see the provider's price page
         cost_usd=(out.input_tokens * 1.00 + out.output_tokens * 5.00) / 1_000_000,  # optional
     )
+```
+
+Optional: add what each tool returned, so the page shows an OUTPUT line under each call.
+Add `"error": True` when the tool failed: its output shows in red. A result over 10 KB is cut when saved.
+
+```python
+calls=[{"tool": t.name, "args": t.args, "result": t.output, "error": t.failed} for t in out.tool_calls]
 ```
 
 To try the library first, a stand-in that always returns the same thing:
@@ -182,7 +190,7 @@ agent-eval-dashboard evals.db
 
 - Under the word: averages, for example `2.0k tok · 1.5 turns · 3.5 s`.
 - Above the table: one card per model with score, cost per run, tokens per run and average time per case.
-- **Click a box** to see the input, the expected tools, and every run of that model: its calls (expected tools shown in green), PASS/FAIL with the reason, cost, tokens, turns, time and answer.
+- **Click a box** to see the input, the expected tools, and every run of that model: its calls (expected tools shown in green; with `result`, each call's input and output), PASS/FAIL with the reason, cost, tokens, turns, time and answer.
 
 **A batch never mixes with another batch.** So `run_eval(repeats=1)` called 3 times gives 3 entries with `PASS`/`FAIL`, never `FLAKY`. To check stability, use `repeats=3` in one call.
 

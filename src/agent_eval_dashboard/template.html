@@ -111,10 +111,26 @@ tr.detail > td{padding:0 8px 12px;border-bottom:1px solid var(--line)}
 .calls .ar{color:var(--mute)}
 .calls .st{color:var(--flaky)}
 .calls .none{color:var(--faint);font-family:system-ui;font-style:italic}
+.calls .step{margin:0 0 8px}
+.calls .step .fn{font-weight:700}
+.io2{display:grid;grid-template-columns:58px minmax(0,1fr) auto auto;gap:0 8px;align-items:baseline;margin-left:calc(1.4em + 6px)}
+details.io2{display:block}
+details.io2>summary{display:grid;grid-template-columns:58px minmax(0,1fr) auto auto;gap:0 8px;align-items:baseline;list-style:none;cursor:pointer}
+details.io2>summary::-webkit-details-marker{display:none}
+.olbl{font-family:system-ui;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.ov{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+details[open] .ov{visibility:hidden}
+.osz{font-family:system-ui;font-size:11px;color:var(--faint);white-space:nowrap}
+.omore{font-family:system-ui;font-size:11.5px;color:var(--accent);white-space:nowrap}
+.omore .b,details[open] .omore .a{display:none}details[open] .omore .b{display:inline}
+.opre{margin:4px 0 6px 64px;padding:8px 10px;background:var(--soft);border:1px solid var(--line);border-radius:6px;font:12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);max-height:260px;overflow:auto}
+.ocut{margin:0 0 6px 64px;font-family:system-ui;font-size:11.5px;color:var(--mute)}
+.io2.err .olbl,.io2.err .ov{color:var(--fail)}
 .ell{all:unset;cursor:pointer;color:var(--accent);font-weight:700;padding:0 3px;border-radius:3px;background:var(--accentbg)}
 .rl .nums{grid-column:4}
 .rl .why{grid-column:2 / -1}
-.why{color:var(--mute);font-family:var(--mono);font-size:11.5px;overflow-wrap:break-word;white-space:pre-line}
+.why{color:var(--mute);font-size:13px;line-height:1.6;overflow-wrap:break-word;white-space:pre-line}
+.rl[data-verdict="FAIL"] .why,.rl[data-verdict="ERROR"] .why{color:var(--fail);font-weight:600}
 .nums{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
 .nums b{color:var(--ink);font-weight:600}
 .lnk{all:unset;cursor:pointer;color:var(--accent);font-size:12px;white-space:nowrap}
@@ -128,6 +144,24 @@ tr.detail > td{padding:0 8px 12px;border-bottom:1px solid var(--line)}
 .cfg ul{margin:0;padding-left:0;list-style:none}
 .cfg li{margin:2px 0}
 .cfg li code{font-family:var(--mono);color:var(--accent);font-weight:600;font-size:12px}
+.pick{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--mute);margin:5px 2px 0;cursor:pointer;user-select:none}
+.pick input{margin:0;accent-color:var(--accent)}
+.pick.off{color:var(--faint);opacity:.55;cursor:not-allowed}
+.pk0{--pc:#2563eb;--pbg:#eff6ff}.pk1{--pc:#c026d3;--pbg:#fdf4ff}
+td.picked .cell{outline:2px solid var(--pc);outline-offset:2px}
+td.picked .pick{color:var(--pc);font-weight:600}
+td.picked .pick input{accent-color:var(--pc)}
+.badge{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;background:var(--pc);color:#fff;font:700 11px/1 system-ui;margin-right:6px}
+.pick .badge{margin:0 0 0 2px}
+.cmp2{margin:14px 0 0;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:10px}
+.cmp2 .ch{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;margin:0 2px 8px}
+.cmp2 .ch .x{margin-left:auto}
+.cmp2 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.cmp2 .panel{margin:0;border-color:var(--pc);border-left:5px solid var(--pc);background:var(--pbg)}
+.cmp2 .panel .ph{align-items:center}
+.two .rl{grid-template-columns:48px auto minmax(0,1fr) auto}
+.two .rl .nums{grid-column:3 / -1;justify-self:end}
+.two .rl .lnk,.two .rl .gap{display:none}
 @media(max-width:1000px){.rl{grid-template-columns:48px auto minmax(0,1fr)}.rl .nums,.rl .lnk,.rl .calls,.rl .ans{grid-column:2 / -1}.rl .gap{display:none}.rl .nums,.rl .lnk,.rl .calls,.rl .ans{order:1}.calls .kv{white-space:normal}}
 @media(max-width:700px){.page{padding:12px}th,td{padding:5px 4px}}
 </style>
@@ -148,8 +182,9 @@ const CLS = {PASS: "p", STABLE: "p", FAIL: "f", "ALWAYS FAILS": "f", FLAKY: "k",
 
 // The selected batch lives in the URL hash (#batch=<id>), so a refresh keeps it.
 // open = the open panels, one per row at most: row index in report.cases -> column index in report.setups.
-// The open panels are not kept in the URL hash; a refresh or a run switch closes them all.
-const state = {open: new Map()};
+// pick = the cells ticked to compare, at most 2: {c, col}. The first is A (blue), the second B (pink).
+// The open panels and the picks are not kept in the URL hash; a refresh or a run switch clears them.
+const state = {open: new Map(), pick: []};
 function hashBatch() {
   return new URLSearchParams(location.hash.slice(1)).get("batch");
 }
@@ -182,12 +217,39 @@ function argVal(v) {
 }
 function callsHtml(called, expected) {
   if (!called.length) return `<span class="none">no tool called</span>`;
+  // With a tool result (or error) in any call, each call shows INPUT and OUTPUT lines.
+  if (called.some(c => "result" in c || c.error)) return called.map((c, i) => stepHtml(c, i, expected)).join("");
   return called.map((c, i) => {
     const args = c.args && typeof c.args === "object" && !Array.isArray(c.args)
       ? Object.entries(c.args).map(([k, v]) => `<span class="${typeof v === "string" && v.length > LIMIT ? "kl" : "kv"}"><span class="ar">${esc(k)}=</span>${argVal(v)}</span>`).join(`<span class="ar">, </span>`)
       : (c.args == null ? "" : argVal(c.args));
     return `<div class="call"><span class="no">${i + 1}.</span><span class="cx"><span class="fn${expected.includes(c.tool) ? " ok" : ""}">${esc(c.tool)}</span><span class="ar">(</span>${args}<span class="ar">)</span></span></div>`;
   }).join("");
+}
+const OUT_LIMIT = 110;
+function sizeText(n) { return n >= 1024 * 1024 ? (n / 1048576).toFixed(1) + " MB" : (n / 1024).toFixed(1) + " KB"; }
+function stepHtml(c, i, expected) {
+  const inputHtml = c.args && typeof c.args === "object" && !Array.isArray(c.args)
+    ? (Object.keys(c.args).length
+        ? Object.entries(c.args).map(([k, v]) => `<div><span class="ar">${esc(k)}:</span> ${argVal(v)}</div>`).join("")
+        : `<span class="ar">none</span>`)
+    : argVal(c.args);
+  return `<div class="step"><div class="call"><span class="no">${i + 1}.</span><span class="fn${expected.includes(c.tool) ? " ok" : ""}">${esc(c.tool)}</span></div>
+    <div class="io2"><span class="olbl">input</span><div>${inputHtml}</div></div>${outHtml(c)}</div>`;
+}
+function outHtml(c) {
+  if (!("result" in c)) return c.error ? `<div class="io2 err"><span class="olbl">error</span><span class="ov">no details</span></div>` : "";
+  const cut = c.result_bytes != null;   // run_eval saved only the first part of a long result
+  const text = cut ? c.result : JSON.stringify(c.result);
+  const cls = c.error ? "io2 out err" : "io2 out";
+  const lbl = c.error ? "error" : "output";
+  if (!cut && text.length <= OUT_LIMIT)
+    return `<div class="${cls}"><span class="olbl">${lbl}</span><span class="ov">${esc(text)}</span></div>`;
+  const full = cut ? text : JSON.stringify(c.result, null, 2);
+  const size = sizeText(cut ? c.result_bytes : new Blob([text]).size);
+  return `<details class="${cls}"><summary><span class="olbl">${lbl}</span><span class="ov">${esc(text.slice(0, OUT_LIMIT))}…</span>`
+    + `<span class="osz">${size}</span><span class="omore"><span class="a">show all</span><span class="b">hide</span></span></summary>`
+    + `<pre class="opre">${esc(full)}</pre>${cut ? `<div class="ocut">Only the first ${sizeText(text.length)} of ${size} was saved.</div>` : ""}</details>`;
 }
 function runLine(r, expected) {
   const nums = [`<b>${cost(r.cost_usd)}</b>`];
@@ -241,7 +303,7 @@ function dashboard(b) {
     const col = state.open.has(n) ? state.open.get(n) : null;
     const open = col === null ? null : {c: n, col};
     const warn = c.input_changed ? `<div class="warn">Warning: this case had a different input in another run</div>` : "";
-    const cells = c.cells.map((cell, i) => `<td>${cellHtml(cell, n, i, !!open && open.col === i)}</td>`).join("");
+    const cells = c.cells.map((cell, i) => `<td${pickClass(n, i)}>${cellHtml(cell, n, i, !!open && open.col === i)}${pickBox(cell, n, i)}</td>`).join("");
     let html = `<tr class="${open ? "open" : ""}"><td class="q"><div class="id">${manyExp ? esc(c.experiment) + " · " : ""}${esc(c.case_id)} · expects ${esc(want(c.expected_tools))}</div><div class="qi" title="${esc(c.input)}">${esc(c.input)}</div>${warn}</td>${cells}</tr>`;
     if (open) html += `<tr class="detail"><td colspan="${R.setups.length + 1}">${panelHtml(c, c.cells[open.col], R.setups[open.col], n, open.col)}</td></tr>`;
     return html;
@@ -259,8 +321,41 @@ function dashboard(b) {
     </div>
     <div class="scroll"><table>
       <thead><tr><th>Case</th>${R.setups.map(s => `<th>${esc(s.name)}<small>${esc(s.harness)}</small></th>`).join("")}</tr></thead>
-      <tbody>${rows}</tbody></table></div>`;
+      <tbody>${rows}</tbody></table></div>${compareHtml(R)}`;
 }
+
+// ---------- compare 2 cells ----------
+const pickAt = (n, i) => state.pick.findIndex(p => p.c === n && p.col === i);
+function pickClass(n, i) {
+  const slot = pickAt(n, i);
+  return slot < 0 ? "" : ` class="picked pk${slot}"`;
+}
+function pickBox(cell, n, i) {
+  if (!cell.results.length) return "";
+  const slot = pickAt(n, i), off = slot < 0 && state.pick.length >= 2;   // 2 picked: the rest wait until one is unticked
+  return `<label class="pick${off ? " off" : ""}"${off ? ` title="Untick one of the 2 cells first"` : ""}>`
+    + `<input type="checkbox" data-pick="${n}-${i}"${slot >= 0 ? " checked" : ""}${off ? " disabled" : ""}> compare`
+    + `${slot >= 0 ? `<span class="badge">${"AB"[slot]}</span>` : ""}</label>`;
+}
+function compareHtml(R) {
+  if (!state.pick.length) return "";
+  if (state.pick.length < 2) return `<div class="cmp2"><div class="ch">Compare: tick 1 more cell</div></div>`;
+  const panels = state.pick.map((p, slot) => panelHtml(R.cases[p.c], R.cases[p.c].cells[p.col], R.setups[p.col], p.c, p.col)
+    .replace(/ id="panel-[^"]*"/, "")
+    .replace(/<button type="button" class="x" data-close="1"[^>]*>[^<]*<\/button>/, "")
+    .replace('class="panel"', `class="panel pk${slot}"`)
+    .replace('<span class="t">', `<span class="badge">${"AB"[slot]}</span><span class="t">`)).join("");
+  return `<div class="cmp2" role="region" aria-label="Compare 2 cells"><div class="ch">Compare`
+    + `<button type="button" class="x" data-unpick="1">Clear ✕</button></div><div class="two">${panels}</div></div>`;
+}
+document.addEventListener("change", e => {
+  const key = e.target.dataset && e.target.dataset.pick;
+  if (!key) return;
+  const [c, col] = key.split("-").map(Number);
+  const slot = pickAt(c, col);
+  if (slot >= 0) state.pick.splice(slot, 1); else if (state.pick.length < 2) state.pick.push({c, col});
+  draw(`[data-pick="${key}"]`);
+});
 
 // ---------- the page ----------
 function draw(focusSel) {
@@ -288,11 +383,12 @@ document.addEventListener("click", e => {
     draw(cellSel({c, col}));
     return;
   }
+  if (t.closest("[data-unpick]")) { state.pick = []; draw(); return; }
   const x = t.closest("[data-close]");
   if (x) { closeRow(Number(x.closest("tr.detail").previousElementSibling.querySelector("button[data-col]").dataset.case)); return; }
   const item = t.closest("[data-batch]");
   if (item) {
-    state.open.clear();
+    state.open.clear(); state.pick = [];
     const hash = "#batch=" + encodeURIComponent(item.dataset.batch);
     if (location.hash === hash) draw(); else location.hash = hash;   // hashchange draws
     return;
@@ -337,7 +433,7 @@ document.addEventListener("keydown", e => {
   const c = cell && state.open.has(Number(cell.dataset.case)) ? Number(cell.dataset.case) : [...state.open.keys()].pop();
   closeRow(c);
 });
-window.addEventListener("hashchange", () => { state.open.clear(); draw(`[data-batch="${CSS.escape(selected().id)}"]`); });
+window.addEventListener("hashchange", () => { state.open.clear(); state.pick = []; draw(`[data-batch="${CSS.escape(selected().id)}"]`); });
 draw();
 </script>
 </body>

@@ -11,7 +11,8 @@ import agent
 
 async def my_agent(input, model):
     calls = []  # each tool leaves a receipt here when it really runs
-    tools = agent.build_tools(on_call=lambda name, args: calls.append({"tool": name, "args": args}))
+    tools = agent.build_tools(
+        on_call=lambda name, args, result: calls.append({"tool": name, "args": args, "result": result}))
     out = await agent.run_agent(input, model, tools)
     usage = out.usage or {}
     tokens = sum(int(usage.get(k) or 0) for k in (

@@ -15,6 +15,7 @@ from typing import Any
 from agent_eval_dashboard.recorder import EvalLog, new_id
 
 CASE_KEYS = ("case_id", "input", "expected_tools")
+RESULT_LIMIT = 10_000   # bytes of a tool result kept in evals.db; a longer result is cut
 ASYNC_IN_LOOP = ("run_eval can't run an async agent inside a running event loop (Jupyter); "
                  "call it from a normal script, or use a sync agent")
 
@@ -195,6 +196,7 @@ async def _await(awaitable: Any) -> Any:
 
 def _clean_calls(case_id: str, calls: Any) -> tuple[list[dict], str | None]:
     """Strip an mcp__<server>__ prefix from each tool name and parse args given as JSON text.
+    Keep the optional "result" (what the tool returned) and "error" (True when the tool failed).
 
     Returns the cleaned calls, and the first args text that is not valid JSON (or None).
     A call with bad JSON text keeps that text as its args, so the saved list shows it.
@@ -214,12 +216,32 @@ def _clean_calls(case_id: str, calls: Any) -> tuple[list[dict], str | None]:
                 args = json.loads(args)
             except json.JSONDecodeError:
                 bad_json = args if bad_json is None else bad_json
-                clean.append({"tool": tool, "args": args})
+                clean.append(_with_result({"tool": tool, "args": args}, c))
                 continue
         if not isinstance(args, dict):
             raise ValueError(f"case {case_id}: call args must be a dict or JSON text of one, got {args!r}")
-        clean.append({"tool": tool, "args": args})
+        clean.append(_with_result({"tool": tool, "args": args}, c))
     return clean, bad_json
+
+
+def _with_result(clean: dict, call: dict) -> dict:
+    """Add the call's optional result and error to its cleaned form.
+
+    A result that is not JSON (an object, bytes) is saved as its text. A result longer than
+    RESULT_LIMIT bytes is saved as its first RESULT_LIMIT bytes of JSON text, with
+    "result_bytes" = its full size, so the page can say it was cut.
+    """
+    if "result" in call:
+        text = json.dumps(call["result"], ensure_ascii=False, default=str)
+        size = len(text.encode("utf-8"))
+        if size > RESULT_LIMIT:
+            clean["result"] = text.encode("utf-8")[:RESULT_LIMIT].decode("utf-8", errors="ignore")
+            clean["result_bytes"] = size
+        else:
+            clean["result"] = json.loads(text)
+    if call.get("error"):
+        clean["error"] = True
+    return clean
 
 
 def _builtin_check(case: dict, result: AgentResult) -> tuple[bool, str]:
