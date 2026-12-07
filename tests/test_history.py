@@ -516,8 +516,9 @@ COMPARE_PROBE = """<script>
   const look = () => [document.querySelectorAll(".cmp2 .panel").length,
                       [...document.querySelectorAll(".cmp2 .badge")].map(b => b.textContent).join(""),
                       document.querySelectorAll("input[data-pick]:disabled").length].join(",");
+  document.querySelector('button[data-col][data-case="1"]').click();   // a normal panel is open
   tick("0-0"); out.push(look());   // 1 picked: no panels yet
-  tick("0-1"); out.push(look());   // 2 picked: panels A and B, the other 2 boxes are off
+  tick("0-1"); out.push(look() + "," + document.querySelectorAll("tr.detail").length);   // 2 picked: A and B, 2 boxes off, normal panel closed
   tick("0-0"); out.push(look());   // untick A: nothing is off again
   tick("1-0"); out.push(look());   // pick another: 2 again
   document.querySelector("[data-unpick]").click(); out.push(look());   // Clear
@@ -551,4 +552,4 @@ def test_compare_two_cells_in_chrome(db: Path, add_run, tmp_path: Path) -> None:
     match = re.search(r'<pre id="probe">([^<]*)</pre>', proc.stdout)
     assert match, f"probe did not run. stderr: {proc.stderr[-2000:]}"
     # each step: panels in the compare box, their badges, disabled boxes
-    assert match.group(1).split("|") == ["0,,0", "2,AB,2", "0,,0", "2,AB,2", "0,,0"]
+    assert match.group(1).split("|") == ["0,,0", "2,AB,2,0", "0,,0", "2,AB,2", "0,,0"]
