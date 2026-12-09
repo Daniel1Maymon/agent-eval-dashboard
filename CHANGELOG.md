@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 (2026-12-09)
+
+- The panel of a cell shows what each tool returned (`result` and `error` in `AgentResult.calls`), and the reason in red on FAIL.
+- Compare: tick 2 cells to see them side by side. The open panels close and the page scrolls to the compare box.
+
 ## 0.2.1 (2026-12-03)
 
 No code changes.

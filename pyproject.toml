@@ -1,6 +1,6 @@
 [project]
 name = "agent-eval-dashboard"
-version = "0.2.1"
+version = "0.3.0"
 description = "Test your AI agent on many cases, models and repeats, and see what passes, fails or is flaky on a local dashboard."
 readme = "README.md"
 license = "MIT"
