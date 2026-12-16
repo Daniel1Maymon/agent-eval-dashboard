@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-16)
 
 - `run_eval(concurrency=5)` runs up to 5 cases at the same time, for an `async def` agent. The default is 1, as before. If the agent crashes in one case, the others go on.
 - The page shows the cases in the order of your list, also when they finish in another order. `evals.db` gets a new column, `position`; older files still open.
+- `EvalLog(case_order=[...])` gives the same order when your own loop runs cases at the same time.
 
 ## 0.3.0 (2026-12-09)
 
