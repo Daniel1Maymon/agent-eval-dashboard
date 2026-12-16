@@ -112,6 +112,7 @@ summary = run_eval(
     system_prompt="You are a shop support assistant.",  # optional
     db="evals.db",                                      # optional, this is the default
     check=None,                                         # optional, None = the built-in check
+    concurrency=1,                                      # optional, how many cases run together
 )
 ```
 
@@ -136,6 +137,8 @@ claude-sonnet-5-5: 3 passed, 3 failed, 0 error
 ```
 
 It returns `{"db": "evals.db", "models": {"claude-haiku-5-5": {"passed": 3, "failed": 3, "error": 0}, ...}}`.
+
+**Faster: `concurrency=5`** runs up to 5 cases at the same time. It needs an `async def` agent; a normal function still runs one case at a time. A higher number is faster, but the model provider can refuse calls. The page keeps the order of your cases.
 
 ### 4. See it
 

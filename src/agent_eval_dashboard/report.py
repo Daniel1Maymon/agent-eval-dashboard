@@ -45,11 +45,11 @@ def load_runs(db_path: str | Path, experiment: str | None = None) -> list[dict]:
         for c in conn.execute("SELECT * FROM cases ORDER BY rowid"):   # one query, grouped here
             if c["run_id"] in cases_by_run:
                 cases_by_run[c["run_id"]].append(
-                    {"saved_at": None, **dict(c), "expected_tools": json.loads(c["expected_tools"]),
+                    {"saved_at": None, "position": None, **dict(c), "expected_tools": json.loads(c["expected_tools"]),
                      "called": json.loads(c["called"])})
         for run in runs:
             run["tools"] = json.loads(run["tools"])
-            run["cases"] = cases_by_run[run["run_id"]]
+            run["cases"] = sorted(cases_by_run[run["run_id"]], key=_place)
     except sqlite3.OperationalError as e:  # for example: no such table
         journal = path.with_name(path.name + "-journal")
         if "readonly" in str(e) or (journal.is_file() and journal.stat().st_size > 0):
@@ -65,6 +65,11 @@ def load_runs(db_path: str | Path, experiment: str | None = None) -> list[dict]:
     if not runs:
         raise NoRunsFound(f"no runs found {where}")
     return runs
+
+
+def _place(case: dict) -> float:
+    """Where the case stands in the developer's list. A row without a position keeps its saved order."""
+    return float("inf") if case["position"] is None else case["position"]
 
 
 def _with_batches(runs: list[dict]) -> list[dict]:

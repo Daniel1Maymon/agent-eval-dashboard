@@ -456,6 +456,8 @@ def test_t63_async_agent_inside_running_loop_raises_sync_agent_still_works(tmp_p
     pytest.param(CASES[:2], {"models": "haiku"}, id="T64-models-string"),
     pytest.param(CASES[:2], {"models": []}, id="T64-models-empty"),
     pytest.param(CASES[:2], {"repeats": 0}, id="T64-repeats-zero"),
+    pytest.param(CASES[:2], {"concurrency": 0}, id="T64-concurrency-zero"),
+    pytest.param(CASES[:2], {"concurrency": True}, id="T64-concurrency-bool"),
 ])
 def test_t64_bad_arguments_stop_before_any_agent_call(db: Path, cases: list, kwargs: dict) -> None:
     run_eval, AgentResult = api()
@@ -505,3 +507,138 @@ def test_t66_object_with_async_call_works(db: Path) -> None:
 
     one(run_eval, db, MyAgent(), cases=CASES[:2])
     assert [(r["case_id"], r["verdict"]) for r in rows(db, "cases")] == [("c01", "PASS"), ("c02", "PASS")]
+
+
+def counting_agent(AgentResult, bad_input: str | None = None, error: Exception | None = None):
+    """An async agent that records how many calls run together. bad_input raises error."""
+    stats = {"now": 0, "most": 0}
+
+    async def my_agent(input, model):
+        stats["now"] += 1
+        stats["most"] = max(stats["most"], stats["now"])
+        try:
+            await asyncio.sleep(0.01)
+            if input == bad_input:
+                raise error
+            return AgentResult(calls=[{"tool": t, "args": {}} for t in EXPECTED[input]], answer="ok")
+        finally:
+            stats["now"] -= 1
+
+    return my_agent, stats
+
+
+@pytest.mark.parametrize("concurrency, most", [(1, 1), (3, 3), (100, 16)])
+def test_t67_concurrency_is_the_most_cases_together_and_each_is_saved_once(
+        db: Path, concurrency: int, most: int) -> None:
+    run_eval, AgentResult = api()
+    my_agent, stats = counting_agent(AgentResult)
+    summary = one(run_eval, db, my_agent, models=["alpha", "beta"], repeats=2, concurrency=concurrency)
+    assert stats["most"] == most                 # 2 models x 2 repeats x 4 cases = 16
+    runs, cases = rows(db, "runs"), rows(db, "cases")
+    assert [r["model"] for r in runs] == ["alpha", "alpha", "beta", "beta"]
+    assert len({r["batch_id"] for r in runs}) == 1
+    assert sorted((c["run_id"], c["case_id"]) for c in cases) == sorted(
+        (r["run_id"], c["case_id"]) for r in runs for c in CASES)
+    assert summary["models"]["alpha"] == {"passed": 8, "failed": 0, "error": 0}
+
+
+def test_t68_one_crash_does_not_stop_the_cases_that_run_with_it(db: Path) -> None:
+    run_eval, AgentResult = api()
+    my_agent, _ = counting_agent(AgentResult, CASES[1]["input"], ConnectionError("down"))
+    one(run_eval, db, my_agent, concurrency=4)
+    assert {c["case_id"]: c["verdict"] for c in rows(db, "cases")} == {
+        "c01": "PASS", "c02": "ERROR", "c03": "PASS", "c04": "PASS"}
+
+
+def test_t69_bug_in_check_stops_the_other_cases_and_saves_nothing(db: Path) -> None:
+    run_eval, AgentResult = api()
+    my_agent, stats = counting_agent(AgentResult)
+
+    def check(case, result):
+        raise KeyError("oops")
+
+    with pytest.raises(RuntimeError, match="check raised KeyError"):
+        one(run_eval, db, my_agent, concurrency=2, check=check)
+    assert stats["now"] == 0                     # no agent call is left behind
+    assert rows(db, "runs") == [] and rows(db, "cases") == []
+
+
+def test_t70_sync_agent_with_concurrency_runs_one_at_a_time_and_says_so(db: Path, capsys) -> None:
+    run_eval, AgentResult = api()
+    one(run_eval, db, perfect_agent(AgentResult), concurrency=5)
+    assert [c["case_id"] for c in rows(db, "cases")] == ["c01", "c02", "c03", "c04"]
+    assert "my_agent is not async" in out_text(capsys)
+
+
+def test_t71_seconds_do_not_include_the_wait_for_a_place(db: Path) -> None:
+    run_eval, AgentResult = api()
+
+    async def my_agent(input, model):
+        await asyncio.sleep(0.1)
+        return AgentResult(calls=[], answer="ok")
+
+    one(run_eval, db, my_agent, repeats=3, concurrency=2)   # the last case waits about 0.5 s
+    assert all(c["seconds"] < 0.3 for c in rows(db, "cases"))
+
+
+def test_t72_same_model_twice_with_concurrency_is_two_full_runs(db: Path) -> None:
+    run_eval, AgentResult = api()
+    my_agent, _ = counting_agent(AgentResult)
+    one(run_eval, db, my_agent, models=["m1", "m1"], concurrency=3)
+    runs, cases = rows(db, "runs"), rows(db, "cases")
+    assert [sum(c["run_id"] == r["run_id"] for c in cases) for r in runs] == [4, 4]
+
+
+def test_t73_bug_with_concurrency_keeps_the_finished_run_and_removes_the_other(db: Path) -> None:
+    run_eval, AgentResult = api()
+    my_agent, _ = counting_agent(AgentResult)
+    checked: list = []
+
+    def check(case, result):
+        checked.append(case["case_id"])
+        if len(checked) == 3:                    # the first case of the second run
+            raise KeyError("oops")
+        return True, "ok"
+
+    with pytest.raises(RuntimeError):
+        one(run_eval, db, my_agent, cases=CASES[:2], repeats=2, concurrency=2, check=check)
+    assert len(rows(db, "runs")) == 1
+    assert [c["case_id"] for c in rows(db, "cases")] == ["c01", "c02"]
+
+
+def test_t74_page_shows_the_cases_in_the_order_of_the_list_not_of_the_finish(db: Path) -> None:
+    from agent_eval_dashboard.report import build_report, load_runs
+
+    run_eval, AgentResult = api()
+    waits = {"c01": 0.06, "c02": 0.01, "c03": 0.03, "c04": 0.02}   # the first case is the slowest
+    cases = [{**c, "input": c["case_id"], "expected_tools": []} for c in CASES]
+
+    async def my_agent(input, model):
+        await asyncio.sleep(waits[input])
+        return AgentResult(calls=[], answer="ok")
+
+    one(run_eval, db, my_agent, cases=cases, concurrency=4)
+    assert [c["case_id"] for c in rows(db, "cases")] == ["c02", "c04", "c03", "c01"]   # saved when done
+    shown = build_report(load_runs(db), title="t")["cases"]
+    assert [c["case_id"] for c in shown] == ["c01", "c02", "c03", "c04"]
+
+
+def test_t76_run_together_returns_only_after_the_other_tests_are_stopped() -> None:
+    from agent_eval_dashboard.runner import _run_together
+
+    running: set = set()
+
+    async def run_one_test(test):
+        running.add(test)
+        try:
+            await asyncio.sleep(0 if test == "bad" else 60)
+            raise ValueError("a bug")
+        finally:
+            running.discard(test)
+
+    async def main() -> None:
+        with pytest.raises(ValueError, match="a bug"):
+            await _run_together(["slow", "bad"], run_one_test, concurrency=2)
+        assert running == set()   # "slow" is stopped here, not later
+
+    asyncio.run(main())
