@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `run_eval(concurrency=5)` runs up to 5 cases at the same time, for an `async def` agent. The default is 1, as before. If the agent crashes in one case, the others go on.
+- The page shows the cases in the order of your list, also when they finish in another order. `evals.db` gets a new column, `position`; older files still open.
+
 ## 0.3.0 (2026-12-09)
 
 - The panel of a cell shows what each tool returned (`result` and `error` in `AgentResult.calls`), and the reason in red on FAIL.

@@ -34,12 +34,13 @@ CREATE TABLE IF NOT EXISTS cases (
     tokens         INTEGER,
     turns          INTEGER,
     seconds        REAL,
-    saved_at       TEXT
+    saved_at       TEXT,
+    position       INTEGER
 );
 """
 
 CASE_COLUMNS = ("run_id, case_id, input, expected_tools, called, verdict, reason, "
-                "answer, cost_usd, tokens, turns, seconds, saved_at")
+                "answer, cost_usd, tokens, turns, seconds, saved_at, position")
 
 STAMP = "%Y-%m-%dT%H:%M:%SZ"   # every time in the file: UTC, to the second
 
@@ -64,9 +65,11 @@ class EvalLog:
 
     def __init__(self, db: str | Path, experiment: str, model: str, harness: str,
                  label: str, tools: list[dict], system_prompt: str | None = None,
-                 batch: str | None = None) -> None:
+                 batch: str | None = None, case_order: list[str] | None = None) -> None:
         """batch: runs with the same text show as one entry in the run list. Without it,
-        this run is a batch of its own."""
+        this run is a batch of its own.
+        case_order: every case_id, in the order the page shows them. Without it, the page shows
+        the cases in the order they were saved."""
         for name, value in (("experiment", experiment), ("model", model),
                             ("harness", harness), ("label", label)):
             _need_text(name, value)
@@ -78,6 +81,7 @@ class EvalLog:
 
         now = datetime.now(UTC)
         self.run_id = new_id()
+        self._positions = {case_id: n for n, case_id in enumerate(case_order or [], start=1)}
         self.batch_id = batch if batch is not None else new_id()
         self._conn = sqlite3.connect(db)
         try:
@@ -146,21 +150,23 @@ class EvalLog:
         if not isinstance(expected_tools, list) or not all(isinstance(t, str) and t for t in expected_tools):
             raise ValueError(f"'expected_tools' must be a list of tool names, got {expected_tools!r}")
         self._conn.execute(
-            f"INSERT INTO cases ({CASE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT INTO cases ({CASE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (self.run_id, case_id, input_text, json.dumps(expected_tools),
              json.dumps(called, ensure_ascii=False), verdict, reason, answer, cost_usd,
-             tokens, turns, seconds, datetime.now(UTC).strftime(STAMP)),
+             tokens, turns, seconds, datetime.now(UTC).strftime(STAMP),
+             self._positions.get(case_id)),
         )
         self._conn.commit()
 
 
 def _add_missing_columns(conn: sqlite3.Connection) -> None:
-    """A file made before batch_id and saved_at is still supported: add the columns.
+    """A file made before batch_id, saved_at and position is still supported: add the columns.
     Old rows keep NULL there. Only the recorder does this; the page maker never writes."""
-    for table, column in (("runs", "batch_id"), ("cases", "saved_at")):
+    for table, column, kind in (("runs", "batch_id", "TEXT"), ("cases", "saved_at", "TEXT"),
+                                ("cases", "position", "INTEGER")):
         if column not in {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}:
             try:
-                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
             except sqlite3.OperationalError as e:
                 # Another recorder added it between our check and here: that is fine.
                 if "duplicate column name" not in str(e):

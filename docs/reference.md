@@ -77,3 +77,8 @@ log.close()
   for model in MODELS:
       log = EvalLog(db="evals.db", ..., model=model, batch="my-batch-1")
   ```
+- **`case_order=`:** the page shows the cases in the order you save them. If your loop runs cases at the same time, pass the list of every `case_id`, and the page shows them in that order:
+
+  ```python
+  log = EvalLog(db="evals.db", ..., case_order=[case["case_id"] for case in cases])
+  ```

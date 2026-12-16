@@ -8,8 +8,10 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from conftest import NEW_SCHEMA, columns, insert_run, make_db
 
 from agent_eval_dashboard import EvalLog
+from agent_eval_dashboard.report import load_runs
 
 GOOD = dict(experiment="exp03", model="haiku", harness="sdk", label="vague tools",
             tools=[{"name": "get_order", "shown_name": "lookup", "description": "Gets information."},
@@ -162,3 +164,17 @@ def test_t51_old_db_recorder_stops_and_writes_nothing(old_db: Path) -> None:
     conn.close()
     assert "batch_id" not in run_columns     # no column added to an old file
     assert "saved_at" not in case_columns
+
+
+def test_t75_file_without_position_still_opens_in_saved_order_and_gets_the_column(tmp_path: Path) -> None:
+    old = make_db(tmp_path / "before-position.db", NEW_SCHEMA)
+    insert_run(old, "r1", results={"c02": "PASS", "c01": "PASS"})
+    assert [c["case_id"] for c in load_runs(old)[0]["cases"]] == ["c02", "c01"]
+    assert "position" not in columns(old, "cases")          # the page never writes
+
+    log = EvalLog(db=old, **GOOD, case_order=["c01", "c02"])
+    for case_id in ("c02", "c01"):
+        log.case(case_id, "q", [], [], passed=True, reason="ok")
+    log.close()
+    assert "position" in columns(old, "cases")
+    assert [[c["case_id"] for c in run["cases"]] for run in load_runs(old)] == [["c02", "c01"], ["c01", "c02"]]
